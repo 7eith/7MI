@@ -1,5 +1,6 @@
 packages:
   - "apps/web"
+  - "apps/desktop"
 
 nodeVersion: 22.14.0
 

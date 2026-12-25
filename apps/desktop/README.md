@@ -32,7 +32,9 @@ uses IndexedDB/Cache Storage namespaced per user.
 
 ## Prerequisites & commands
 
-- Rust + Tauri CLI (`cargo install tauri-cli --version "^2"`).
+- Rust (`cargo` in `PATH`) + the Tauri CLI installed as a dev dependency of
+  `@7mi/desktop` (managed by the pnpm workspace).
+- Windows: WebView2 Runtime and MSVC Build Tools.
 - Linux: `webkit2gtk-4.1`, `libayatana-appindicator3` and Secret Service
   (`gnome-keyring` / `keepassxc`).
 - Build the SPA with the Core URL:
@@ -40,9 +42,13 @@ uses IndexedDB/Cache Storage namespaced per user.
 ```bash
 cd apps/web
 VITE_API_BASE_URL=https://music.example.com pnpm build
-cd ../desktop/src-tauri
-cargo tauri build
+moon run desktop:build
 ```
 
-Development: `cd apps/desktop && pnpm install && pnpm dev` (requires `apps/web`
-dependencies installed from the repository root).
+Development (from the repo root, with `pnpm install` done):
+
+```bash
+moon run core:dev     # terminal 1 — Core API
+moon run desktop:dev  # terminal 2 — Tauri + Vite (beforeDevCommand)
+# ou en une commande : pnpm desktop
+```

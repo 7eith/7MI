@@ -96,6 +96,17 @@ moon run core:dev web:dev
 
 Both tasks are `persistent`: moon starts them in parallel and stops them on `Ctrl+C`.
 
+### Desktop app (Tauri)
+
+```bash
+pnpm desktop                 # Core + desktop: Tauri lance Vite via beforeDevCommand
+# ou séparément :
+moon run core:dev            # terminal 1
+moon run desktop:dev         # terminal 2
+```
+
+Build du bundle desktop : `moon run desktop:build`.
+
 ### API smoke test with curl
 
 ```bash

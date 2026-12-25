@@ -4,6 +4,9 @@ target/
 dist/
 *.tsbuildinfo
 
+# Build / generated
+apps/desktop/src-tauri/gen/
+
 # Runtime data
 data/
 *.db

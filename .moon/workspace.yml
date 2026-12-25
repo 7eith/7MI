@@ -3,6 +3,7 @@ projects:
   root: '.'
   core: apps/core
   web: apps/web
+  desktop: apps/desktop
   infra: docker
 
 vcs:

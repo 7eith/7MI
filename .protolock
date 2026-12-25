@@ -3,31 +3,62 @@
 [[tools.moon]]
 os = "linux"
 arch = "x64"
-libc = "gnu"
 spec = "2.6.10"
 version = "2.6.10"
 checksum = "sha256:30f9d112cb25aff4bcaa0752a6a22a31e2c18995514ee80eeda77a9f5989b864"
 
+[[tools.moon]]
+os = "windows"
+arch = "x64"
+spec = "2.6.10"
+version = "2.6.10"
+checksum = "sha256:98553303548b12c504d6beeb8d215f8301049f14d6b1af8c81707b327d56aceb"
+
 [[tools.node]]
 os = "linux"
 arch = "x64"
-libc = "gnu"
 spec = "22.14.0"
 version = "22.14.0"
 checksum = "sha256:69b09dba5c8dcb05c4e4273a4340db1005abeafe3927efda2bc5b249e80437ec"
 
+[[tools.node]]
+os = "windows"
+arch = "x64"
+spec = "22.14.0"
+version = "22.14.0"
+checksum = "sha256:55b639295920b219bb2acbcfa00f90393a2789095b7323f79475c9f34795f217"
+
 [[tools.pnpm]]
 os = "linux"
 arch = "x64"
-libc = "gnu"
+spec = "11.24.0"
+version = "11.24.0"
+checksum = "sha256:d1eab2433172661cc36a18ec85fce93f771db1962717329cc01ec9c2824ca24f"
+
+[[tools.pnpm]]
+os = "windows"
+arch = "x64"
 spec = "11.24.0"
 version = "11.24.0"
 checksum = "sha256:d1eab2433172661cc36a18ec85fce93f771db1962717329cc01ec9c2824ca24f"
 
 [[tools.proto]]
+os = "windows"
+arch = "x64"
+spec = "0.62.2"
+version = "0.62.2"
+checksum = "sha256:48975ccff8ac882abab325149e00d32740c22c5100f68e6c3d0241fba5b8e1ac"
+
+[[tools.proto]]
 os = "linux"
 arch = "x64"
-libc = "gnu"
 spec = "0.65.2"
 version = "0.65.2"
 checksum = "sha256:f7da48684f28f5a30b53651b9e8e016168047756f6eab3dd0c23136e96dc1687"
+
+[[tools.proto]]
+os = "windows"
+arch = "x64"
+spec = "0.65.2"
+version = "0.65.2"
+checksum = "sha256:7638cbdb8b04475e6df7e91def4b680b66a1f7c777c55df998c5ae09d3856827"

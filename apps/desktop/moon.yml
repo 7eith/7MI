@@ -1,0 +1,46 @@
+id: desktop
+language: typescript
+layer: application
+stack: systems
+tags:
+  - tauri
+  - rust
+  - desktop
+
+project:
+  title: 7MI Desktop
+  description: Coque Tauri 2 (SPA embarquée, auth Bearer via trousseau OS).
+
+toolchains:
+  default: rust
+
+# Les tâches web héritées (typecheck, preview, etc.) ne s'appliquent pas ici.
+workspace:
+  inheritedTasks:
+    include: []
+
+tasks:
+  dev:
+    description: Lance la desktop app Tauri (Vite sur :5173 via beforeDevCommand)
+    command: pnpm tauri dev
+    preset: server
+    toolchains:
+      - javascript
+      - node
+      - pnpm
+      - rust
+    options:
+      cache: false
+      runInCI: false
+
+  build:
+    description: Build la desktop app Tauri (bundle Windows)
+    command: pnpm tauri build
+    toolchains:
+      - javascript
+      - node
+      - pnpm
+      - rust
+    options:
+      cache: false
+      runInCI: false
