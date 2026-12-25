@@ -1,0 +1,10 @@
+# Moon workspace configuration — https://moonrepo.dev/docs/config/workspace
+projects:
+  core: apps/core
+  web: apps/web
+  infra: docker
+
+vcs:
+  client: git
+  defaultBranch: main
+  provider: other

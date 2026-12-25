@@ -1,0 +1,13 @@
+packages:
+  - "apps/web"
+
+nodeVersion: 22.14.0
+
+onlyBuiltDependencies:
+  - esbuild
+  - "@tailwindcss/oxide"
+  - workbox-build
+  - simple-swizzle
+
+minimumReleaseAgeExclude:
+  - vite@8.4.6

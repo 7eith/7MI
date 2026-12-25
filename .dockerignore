@@ -1,0 +1,16 @@
+.git
+.gitignore
+.moon/cache
+.moon/docker
+.moon/toolchains.yml
+target
+node_modules
+**/node_modules
+**/dist
+data
+cache
+.env
+.env.*
+!.env.example
+ARCHITECTURE.md
+README.md

@@ -1,0 +1,38 @@
+id: infra
+language: bash
+layer: configuration
+stack: infrastructure
+tags:
+  - docker
+  - caddy
+  - infra
+
+project:
+  title: 7MI Infra
+  description: Docker Compose, Caddy (reverse proxy de dev) et build de l'image de production.
+
+tasks:
+  up:
+    description: Build et démarre la stack (Core + Caddy) sur http://localhost:8088
+    command: docker compose up --build -d
+    options:
+      cache: false
+
+  down:
+    description: Arrête et supprime la stack
+    command: docker compose down
+    options:
+      cache: false
+
+  build:
+    description: Build l'image de production du Core (SPA embarquée)
+    command: docker compose build
+    options:
+      cache: false
+
+  logs:
+    description: Suit les logs de la stack
+    command: docker compose logs -f
+    options:
+      persistent: true
+      cache: false

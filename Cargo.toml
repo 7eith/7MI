@@ -1,0 +1,15 @@
+[workspace]
+resolver = "3"
+members = ["apps/core"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+authors = ["7MI"]
+description = "7MI — client musique personnel (PWA + Tauri + Core Rust/Axum)"
+
+[profile.release]
+strip = true
+lto = "thin"
+codegen-units = 1

@@ -1,0 +1,40 @@
+id: web
+language: typescript
+layer: application
+stack: frontend
+tags:
+  - react
+  - vite
+  - pwa
+  - frontend
+
+project:
+  title: 7MI Web
+  description: PWA React 19 + Vite + Tailwind + PWA — shell UI, design tokens et client API.
+
+tasks:
+  dev:
+    description: Démarre Vite sur :5173 avec proxy /api vers le Core
+    command: pnpm dev
+    options:
+      persistent: true
+      cache: false
+
+  build:
+    description: Typecheck + build de production (PWA incluse)
+    command: pnpm build
+    options:
+      cache: false
+
+  typecheck:
+    description: Vérifie les types TypeScript
+    command: pnpm typecheck
+    options:
+      cache: false
+
+  preview:
+    description: Sert le build de production sur :4173
+    command: pnpm preview
+    options:
+      persistent: true
+      cache: false

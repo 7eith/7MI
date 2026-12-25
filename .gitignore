@@ -1,0 +1,29 @@
+# Dependencies / build
+node_modules/
+target/
+dist/
+*.tsbuildinfo
+
+# Runtime data
+data/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# Environment / secrets
+.env
+.env.local
+.env.*.local
+
+# Moon
+.moon/cache
+.moon/docker
+/cache/
+
+# Misc
+.DS_Store
+coverage/
+playwright-report/
+test-results/

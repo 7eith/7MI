@@ -1,0 +1,40 @@
+use axum::{Json, extract::State};
+use serde::Serialize;
+
+use crate::state::AppState;
+
+#[derive(Serialize)]
+pub struct PublicConfig {
+    pub name: &'static str,
+    pub version: &'static str,
+    pub api_version: &'static str,
+    pub environment: String,
+    pub phase: u8,
+    pub features: Features,
+}
+
+#[derive(Serialize)]
+pub struct Features {
+    pub auth: &'static str,
+    pub multi_user: bool,
+    pub pwa: bool,
+    pub tauri: bool,
+    pub library_backend: &'static str,
+}
+
+pub async fn get_config(State(state): State<AppState>) -> Json<PublicConfig> {
+    Json(PublicConfig {
+        name: "7MI",
+        version: env!("CARGO_PKG_VERSION"),
+        api_version: "v1",
+        environment: state.config.env.clone(),
+        phase: 0,
+        features: Features {
+            auth: "local",
+            multi_user: true,
+            pwa: true,
+            tauri: true,
+            library_backend: "navidrome_service_account",
+        },
+    })
+}

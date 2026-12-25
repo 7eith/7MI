@@ -1,0 +1,13 @@
+{
+  "name": "7mi",
+  "private": true,
+  "version": "0.1.0",
+  "description": "7MI — client musique personnel (PWA + Tauri + Core Rust/Axum)",
+  "packageManager": "pnpm@11.24.0",
+  "scripts": {
+    "dev": "pnpm --filter @7mi/web dev",
+    "build": "pnpm --filter @7mi/web build",
+    "typecheck": "pnpm --filter @7mi/web typecheck",
+    "preview": "pnpm --filter @7mi/web preview"
+  }
+}
