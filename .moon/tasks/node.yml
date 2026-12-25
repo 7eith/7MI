@@ -1,0 +1,48 @@
+# Tâches partagées par les projets JavaScript/Pnpm (task inheritance — https://titon.dev/moon/docs/task-inheritance)
+inheritedBy:
+  toolchains:
+    and:
+      - javascript
+      - pnpm
+
+fileGroups:
+  sources:
+    - src/**/*
+    - index.html
+    - public/**/*
+    - vite.config.ts
+    - tsconfig.json
+    - package.json
+    - /pnpm-lock.yaml
+    - /pnpm-workspace.yaml
+    - /package.json
+  types:
+    - src/**/*
+    - tsconfig.json
+    - package.json
+    - /pnpm-lock.yaml
+
+tasks:
+  dev:
+    description: Démarre Vite sur :5173 avec proxy /api vers le Core
+    command: pnpm dev
+    preset: server
+
+  build:
+    description: Typecheck + build de production (PWA incluse)
+    command: pnpm build
+    inputs:
+      - '@group(sources)'
+    outputs:
+      - dist
+
+  typecheck:
+    description: Vérifie les types TypeScript
+    command: pnpm typecheck
+    inputs:
+      - '@group(types)'
+
+  preview:
+    description: Sert le build de production sur :4173
+    command: pnpm preview
+    preset: server

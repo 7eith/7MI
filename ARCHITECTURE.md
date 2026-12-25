@@ -1332,7 +1332,7 @@ services:
 - [x] `/api/health`, config, SQLite, migrations.
 - [x] Docker + dev reverse proxy + Tauri CORS.
 - [x] Design tokens + UI shell.
-- [x] **moonrepo** monorepo (`core`, `web`, `infra`) + `.prototools` toolchains.
+- [x] **Titon** (Moon + Proto) monorepo (`root`, `core`, `web`, `infra`), task inheritance, cache + `.prototools` / `.protolock` toolchains.
 
 ### Phase 1 — Multi-user music MVP + admin ✅
 

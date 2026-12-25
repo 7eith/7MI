@@ -1,0 +1,22 @@
+id: root
+
+project:
+  title: 7MI Workspace
+  description: Tâches transverses du monorepo (vérification complète avant commit).
+
+# Le projet racine n'hérite d'aucune tâche partagée (cf. Titon — root-level project).
+workspace:
+  inheritedTasks:
+    include: []
+
+tasks:
+  check:
+    description: Vérifie tout le monorepo (format, lint, types, tests et build)
+    deps:
+      - core:fmt-check
+      - core:clippy
+      - core:test
+      - web:typecheck
+      - web:build
+    options:
+      cache: false

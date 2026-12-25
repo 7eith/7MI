@@ -1,4 +1,8 @@
 node = "22.14.0"
 pnpm = "11.24.0"
-moon = "2.4.6"
+moon = "2.6.10"
 rust = "1.98.0"
+proto = "0.65.2"
+
+[settings]
+lockfile = true

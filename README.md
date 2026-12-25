@@ -1,6 +1,6 @@
 # 7MI
 
-Personal music client (**Navidrome / OpenSubsonic**) — **React PWA + Tauri 2 (Phase 2) + Rust/Axum Core**, monorepo managed with **[moonrepo](https://moonrepo.dev/)**.
+Personal music client (**Navidrome / OpenSubsonic**) — **React PWA + Tauri 2 (Phase 2) + Rust/Axum Core**, monorepo managed with **[Titon](https://titon.dev/)** (Moon + Proto).
 
 > Full design document: [`ARCHITECTURE.md`](./ARCHITECTURE.md)
 
@@ -32,12 +32,13 @@ Next step: **Phase 3** — Spotify-like features + 2DIN Pioneer theme (history/m
 
 ## Prerequisites
 
-- [proto](https://moonrepo.dev/proto) (toolchain manager) — Node, pnpm, Rust and moon versions are pinned in [`.prototools`](./.prototools).
+- [Proto](https://titon.dev/proto/docs) ≥ 0.65 (toolchain manager) — Node, pnpm, Rust, Moon and Proto versions are pinned in [`.prototools`](./.prototools) and locked in [`.protolock`](./.protolock).
 - Docker (optional, for the containerized stack).
 - A reachable **Navidrome** server with a dedicated service account for music features (auth, admin and UI still work without it; music endpoints return `navidrome_not_configured`).
 
 ```bash
-proto install          # installs pinned versions (node 22.14, pnpm 11.24, rust 1.98, moon 2.4.6)
+proto trust            # une fois par clone : applique le pin de Proto dans .prototools
+proto install          # installe les versions épinglées (node 22.14, pnpm 11.24, rust 1.98, moon 2.6.10, proto 0.65.2)
 proto activate bash    # or: eval "$(proto activate bash)" — puts the shims on PATH
 ```
 
@@ -119,21 +120,22 @@ curl -b cookies.txt http://127.0.0.1:8080/api/home
 ## Moon tasks
 
 ```bash
-moon projects                  # list projects (core, web, infra)
+moon projects                  # list projects (root, core, web, infra)
 moon tasks                     # list all tasks
-moon run <project>:<task>      # run a task
+moon run <project>:<task>      # run a task (cached when inputs are unchanged)
 ```
 
 | Project | Task | Description |
 |---|---|---|
+| `root` | `check` | Full verification: `core:fmt-check`, `core:clippy`, `core:test`, `web:typecheck`, `web:build` |
 | `core` | `dev` | Starts the Axum Core (`cargo run -p sevenmi-core`) |
-| `core` | `build` | Builds the Core (debug) |
+| `core` | `build` | Builds the Core (debug) and caches the binary as output |
 | `core` | `check` | `cargo check -p sevenmi-core --all-targets` |
 | `core` | `test` | Unit + integration tests (auth, admin, isolation, mock Navidrome) |
 | `core` | `clippy` | Clippy with `-D warnings` |
 | `core` | `fmt` / `fmt-check` | `rustfmt` formatting / check |
-| `web` | `dev` | Vite server on :5173 with `/api` proxy |
-| `web` | `build` | `tsc --noEmit` + Vite/PWA build into `apps/web/dist` |
+| `web` | `dev` | Vite server on :5173 with `/api` proxy (inherited from `.moon/tasks/node.yml`) |
+| `web` | `build` | `tsc --noEmit` + Vite/PWA build into `apps/web/dist` (cached output) |
 | `web` | `typecheck` | TypeScript check only |
 | `web` | `preview` | Serves the production build on :4173 |
 | `infra` | `up` / `down` / `build` / `logs` | Docker Compose (Core + Caddy) |
@@ -141,8 +143,10 @@ moon run <project>:<task>      # run a task
 Full check before committing:
 
 ```bash
-moon run core:fmt-check core:clippy core:test web:typecheck web:build
+moon run root:check
 ```
+
+Tasks are cached by Moon based on their declared inputs/outputs; pass `--force` to bypass the cache. In CI (`.github/workflows/ci.yml`), `moon ci` runs only the tasks affected by the changes.
 
 ---
 
@@ -196,9 +200,15 @@ moon run infra:down
 ```text
 7MI/
 ├── .moon/
-│   ├── workspace.yml          # projects: core, web, infra
-│   └── toolchains.yml         # rust, javascript, node, pnpm
-├── .prototools                # pinned versions (node, pnpm, moon, rust)
+│   ├── workspace.yml          # projects: root, core, web, infra + VCS GitHub
+│   ├── toolchains.yml         # javascript (pnpm), node, pnpm, rust
+│   └── tasks/
+│       └── node.yml           # tâches web héritées (dev, build, typecheck, preview)
+├── .prototools                # versions pinned (node, pnpm, moon, rust, proto)
+├── .protolock                 # lockfile Proto (versions + checksums vérifiés)
+├── .github/workflows/ci.yml   # CI GitHub Actions (moon ci)
+├── renovate.json              # Renovate : config recommandée + preset Titon/Moon
+├── moon.yml                   # projet racine : tâche root:check
 ├── .env.example
 ├── Cargo.toml                 # Rust workspace
 ├── package.json               # pnpm workspace (root scripts)

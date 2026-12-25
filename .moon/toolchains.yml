@@ -1,5 +1,7 @@
-# Toolchains are enabled here; versions come from the root .prototools file.
-rust: {}
-javascript: {}
+# Moon toolchains enabled for this workspace.
+# Tool versions are pinned once in the root .prototools (Proto) — https://titon.dev/proto/docs/config
+javascript:
+  packageManager: pnpm
 node: {}
 pnpm: {}
+rust: {}

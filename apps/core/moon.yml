@@ -11,53 +11,70 @@ project:
   title: 7MI Core
   description: Service central Rust/Axum — API, auth locale, SQLite, proxy OpenSubsonic et intégrations.
 
+fileGroups:
+  sources:
+    - src/**/*
+    - tests/**/*
+    - migrations/**/*
+    - Cargo.toml
+    - /Cargo.toml
+    - /Cargo.lock
+
 tasks:
   dev:
     description: Démarre 7MI Core sur APP_BIND (127.0.0.1:8080 par défaut)
     command: cargo run -p sevenmi-core
+    preset: server
     options:
-      persistent: true
       runFromWorkspaceRoot: true
-      cache: false
 
   build:
     description: Compile 7MI Core en mode debug
     command: cargo build -p sevenmi-core
+    inputs:
+      - '@group(sources)'
+    outputs:
+      - /target/debug/sevenmi-core
     options:
       runFromWorkspaceRoot: true
-      cache: false
 
   check:
     description: Vérifie tous les targets de 7MI Core
     command: cargo check -p sevenmi-core --all-targets
+    inputs:
+      - '@group(sources)'
     options:
       runFromWorkspaceRoot: true
-      cache: false
 
   test:
     description: Lance les tests de 7MI Core
     command: cargo test -p sevenmi-core
+    inputs:
+      - '@group(sources)'
     options:
       runFromWorkspaceRoot: true
-      cache: false
 
   clippy:
     description: Lint Clippy (warnings bloquants)
     command: cargo clippy -p sevenmi-core --all-targets -- -D warnings
+    inputs:
+      - '@group(sources)'
     options:
       runFromWorkspaceRoot: true
-      cache: false
 
   fmt:
     description: Formate le code Rust
     command: cargo fmt -p sevenmi-core --
+    type: run
     options:
       runFromWorkspaceRoot: true
       cache: false
+      runInCI: false
 
   fmt-check:
     description: Vérifie le formatage Rust
     command: cargo fmt -p sevenmi-core -- --check
+    inputs:
+      - '@group(sources)'
     options:
       runFromWorkspaceRoot: true
-      cache: false

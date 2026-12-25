@@ -1,5 +1,6 @@
-# Moon workspace configuration — https://moonrepo.dev/docs/config/workspace
+# Titon (Moon) workspace configuration — https://titon.dev/moon/docs/workspace
 projects:
+  root: '.'
   core: apps/core
   web: apps/web
   infra: docker
@@ -7,4 +8,4 @@ projects:
 vcs:
   client: git
   defaultBranch: main
-  provider: other
+  provider: github
