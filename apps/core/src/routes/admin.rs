@@ -23,6 +23,7 @@ use crate::{
     },
     error::ApiError,
     integrations::subsonic_client,
+    search,
     state::AppState,
 };
 
@@ -727,6 +728,7 @@ struct SystemConfigView {
     navidrome_client_name: String,
     lidarr_url: Option<String>,
     lidarr_api_key_configured: bool,
+    musicbrainz_url: String,
     musicbrainz_user_agent: String,
     lrclib_url: String,
 }
@@ -795,7 +797,7 @@ pub async fn system(
         "version": env!("CARGO_PKG_VERSION"),
         "uptime_seconds": state.started_at.elapsed().as_secs(),
         "timestamp": now_unix(),
-        "phase": 1,
+        "phase": 3,
         "checks": {
             "database": if db_ok { "ok" } else { "error" },
             "navidrome": navidrome,
@@ -816,6 +818,7 @@ pub async fn system(
             "files": cache_files,
             "size_bytes": cache_bytes,
         },
+        "search": search::index_stats(&state).await.unwrap_or_else(|_| json!({ "indexed": false })),
         "config": SystemConfigView {
             environment: config.env.clone(),
             bind: config.bind.to_string(),
@@ -834,6 +837,7 @@ pub async fn system(
             navidrome_client_name: config.navidrome_client_name.clone(),
             lidarr_url: config.lidarr_url.clone(),
             lidarr_api_key_configured: config.lidarr_api_key.is_some(),
+            musicbrainz_url: config.musicbrainz_url.clone(),
             musicbrainz_user_agent: config.musicbrainz_user_agent.clone(),
             lrclib_url: config.lrclib_url.clone(),
         },
@@ -885,6 +889,38 @@ pub async fn scan(
     )
     .await;
     Ok(Json(json!({ "ok": true, "scan_status": status })))
+}
+
+pub async fn reindex_search(
+    State(state): State<AppState>,
+    admin: AdminUser,
+    headers: HeaderMap,
+) -> Result<Json<Value>, ApiError> {
+    let stats = search::reindex_library(&state).await?;
+    let ip = audit::client_ip(&headers);
+    audit::record(
+        &state.db,
+        Some(&admin.0.user.id),
+        "search.reindex",
+        None,
+        Some(json!({
+            "items": stats.items,
+            "artists": stats.artists,
+            "albums": stats.albums,
+            "tracks": stats.tracks,
+        })),
+        Some(&ip),
+    )
+    .await;
+    Ok(Json(json!({ "ok": true, "stats": stats })))
+}
+
+pub async fn search_status(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+) -> Result<Json<Value>, ApiError> {
+    let stats = search::index_stats(&state).await?;
+    Ok(Json(stats))
 }
 
 #[derive(Deserialize)]

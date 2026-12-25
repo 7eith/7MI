@@ -7,7 +7,7 @@ import type { LyricLine } from '../lib/api';
 import { useAuthUser } from '../lib/auth';
 import { cn, formatDuration } from '../lib/format';
 import { useI18n } from '../lib/i18n';
-import { usePlayer } from '../lib/player';
+import { usePlayer, usePlayerProgress } from '../lib/player';
 import { ErrorBlock, LoadingBlock } from './Feedback';
 import { Modal } from './Modal';
 
@@ -25,7 +25,8 @@ function activeLineIndex(lines: LyricLine[], time: number): number {
 export function LyricsPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t } = useI18n();
   const user = useAuthUser();
-  const { currentTrack, currentTime, seek, isPlaying } = usePlayer();
+  const { currentTrack, seek, isPlaying } = usePlayer();
+  const { currentTime } = usePlayerProgress();
   const trackId = currentTrack?.id ?? null;
 
   const query = useQuery({

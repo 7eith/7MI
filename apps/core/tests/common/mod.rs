@@ -41,6 +41,7 @@ pub fn test_config(cache_dir: PathBuf) -> Config {
         navidrome_client_name: "7mi".to_string(),
         lidarr_url: None,
         lidarr_api_key: None,
+        musicbrainz_url: "https://musicbrainz.org".to_string(),
         musicbrainz_user_agent: "7MI/test (test@example.com)".to_string(),
         lrclib_url: "https://lrclib.net".to_string(),
     }

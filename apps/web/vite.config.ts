@@ -59,6 +59,15 @@ export default defineConfig({
             },
           },
           {
+            urlPattern: /\/oel\/clips\//,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: '7mi-oel-clips',
+              expiration: { maxEntries: 20, maxAgeSeconds: 30 * 24 * 60 * 60 },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
+          {
             urlPattern: /\/api\/stream\//,
             handler: 'CacheFirst',
             options: {

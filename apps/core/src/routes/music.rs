@@ -26,6 +26,7 @@ use crate::{
         subsonic_client,
     },
     lyrics::resolve_lyrics,
+    search::{self, SearchItem},
     state::AppState,
 };
 
@@ -167,33 +168,26 @@ pub struct SearchQuery {
     pub q: Option<String>,
 }
 
-#[derive(Serialize)]
-struct SearchItem {
-    id: String,
-    kind: &'static str,
-    title: String,
-    artist: Option<String>,
-    year: Option<i64>,
-    artwork_url: Option<String>,
-    available: bool,
-    request_state: Option<Value>,
-    action: &'static str,
-}
-
 pub async fn search(
     State(state): State<AppState>,
-    _current: CurrentUser,
+    current: CurrentUser,
     Query(query): Query<SearchQuery>,
 ) -> Result<Json<Value>, ApiError> {
-    let term = query.q.unwrap_or_default().trim().to_string();
-    if term.chars().count() > 100 {
-        return Err(ApiError::bad_request(
-            "query_too_long",
-            "Search query is limited to 100 characters",
-        ));
-    }
+    let term = search::validate_query(&query.q.unwrap_or_default())?;
     if term.is_empty() {
         return Ok(Json(json!({ "query": "", "local": [], "remote": [] })));
+    }
+
+    // Phase 3 : l'index FTS5 local prend le relais dès qu'il a été construit.
+    // Tant qu'il est vide, on conserve le repli OpenSubsonic `search3`.
+    if search::is_indexed(&state).await? {
+        let local = search::search_local(&state, &current.user.id, &term, 50).await?;
+        return Ok(Json(json!({
+            "query": term,
+            "source": "fts5",
+            "local": local,
+            "remote": [],
+        })));
     }
 
     let client = subsonic_client(&state).await?;
@@ -203,9 +197,13 @@ pub async fn search(
     for artist in results.artists {
         local.push(SearchItem {
             id: artist.id,
-            kind: "artist",
+            kind: "artist".to_string(),
             title: artist.name,
             artist: None,
+            album: None,
+            genre: None,
+            format: None,
+            duration: None,
             year: None,
             artwork_url: artist.artwork_url,
             available: true,
@@ -214,11 +212,16 @@ pub async fn search(
         });
     }
     for album in results.albums {
+        let album_name = album.name.clone();
         local.push(SearchItem {
             id: album.id,
-            kind: "album",
+            kind: "album".to_string(),
             title: album.name,
             artist: album.artist,
+            album: Some(album_name),
+            genre: album.genre,
+            format: None,
+            duration: None,
             year: album.year,
             artwork_url: album.artwork_url,
             available: true,
@@ -229,9 +232,13 @@ pub async fn search(
     for track in results.tracks {
         local.push(SearchItem {
             id: track.id,
-            kind: "track",
+            kind: "track".to_string(),
             title: track.title,
             artist: track.artist,
+            album: track.album,
+            genre: track.genre,
+            format: track.suffix.map(|value| value.to_ascii_lowercase()),
+            duration: track.duration,
             year: track.year,
             artwork_url: track.artwork_url,
             available: true,
@@ -242,6 +249,7 @@ pub async fn search(
 
     Ok(Json(json!({
         "query": term,
+        "source": "search3",
         "local": local,
         "remote": [],
     })))
@@ -441,6 +449,21 @@ pub async fn lyrics(
 ) -> Result<Json<Value>, ApiError> {
     let id = clean_id(&id)?;
     let lyrics = resolve_lyrics(&state, &id).await?;
+    if !lyrics.is_empty() {
+        let text = lyrics.plain.clone().unwrap_or_else(|| {
+            lyrics
+                .lines
+                .iter()
+                .map(|line| line.text.as_str())
+                .collect::<Vec<_>>()
+                .join("\n")
+        });
+        if !text.trim().is_empty()
+            && let Err(error) = search::update_track_lyrics(&state, &id, &text).await
+        {
+            tracing::debug!(%error, "mise à jour des paroles dans l'index FTS impossible");
+        }
+    }
     Ok(Json(json!({ "lyrics": lyrics })))
 }
 
@@ -527,6 +550,7 @@ pub async fn scrobble(
 #[derive(Deserialize)]
 pub struct HistoryQuery {
     pub limit: Option<i64>,
+    pub offset: Option<i64>,
 }
 
 #[derive(Serialize, FromRow)]
@@ -546,16 +570,28 @@ pub async fn history(
     Query(query): Query<HistoryQuery>,
 ) -> Result<Json<Value>, ApiError> {
     let limit = query.limit.unwrap_or(30).clamp(1, 100);
+    let offset = query.offset.unwrap_or(0).max(0);
     let rows: Vec<HistoryEntry> = sqlx::query_as(
         "SELECT id, track_id, album_id, artist_id, played_at, position_seconds, completed \
-         FROM plays WHERE user_id = ? ORDER BY played_at DESC LIMIT ?",
+         FROM plays WHERE user_id = ? ORDER BY played_at DESC, id DESC LIMIT ? OFFSET ?",
     )
     .bind(&current.user.id)
     .bind(limit)
+    .bind(offset)
     .fetch_all(&state.db)
     .await
     .map_err(|error| ApiError::internal_from("lecture historique", error))?;
-    Ok(Json(json!({ "history": rows })))
+    let total: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM plays WHERE user_id = ?")
+        .bind(&current.user.id)
+        .fetch_one(&state.db)
+        .await
+        .map_err(|error| ApiError::internal_from("comptage historique", error))?;
+    Ok(Json(json!({
+        "history": rows,
+        "limit": limit,
+        "offset": offset,
+        "total": total,
+    })))
 }
 
 fn clean_id(id: &str) -> Result<String, ApiError> {

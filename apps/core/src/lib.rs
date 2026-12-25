@@ -6,8 +6,10 @@ pub mod db;
 pub mod error;
 pub mod integrations;
 pub mod lyrics;
+pub mod mixes;
 pub mod rate_limit;
 pub mod routes;
+pub mod search;
 pub mod state;
 
 use axum::{
@@ -57,6 +59,15 @@ pub fn build_app(state: AppState) -> Router {
         .route("/lyrics/{id}", get(routes::music::lyrics))
         .route("/scrobble", post(routes::music::scrobble))
         .route("/history", get(routes::music::history))
+        .route("/mixes", get(routes::mixes::list_mixes))
+        .route("/mixes/refresh", post(routes::mixes::refresh_mixes))
+        .route("/mixes/{id}", get(routes::mixes::get_mix))
+        .route(
+            "/follows",
+            get(routes::follows::list_follows).post(routes::follows::toggle_follow),
+        )
+        .route("/follows/releases", get(routes::follows::follow_releases))
+        .route("/follows/{artist_id}", delete(routes::follows::unfollow))
         .route(
             "/favorites",
             get(routes::favorites::list_favorites).post(routes::favorites::toggle_favorite),
@@ -101,6 +112,8 @@ pub fn build_app(state: AppState) -> Router {
         .route("/admin/system", get(routes::admin::system))
         .route("/admin/cache/clear", post(routes::admin::clear_cache))
         .route("/admin/scan", post(routes::admin::scan))
+        .route("/admin/search/reindex", post(routes::admin::reindex_search))
+        .route("/admin/search/status", get(routes::admin::search_status))
         .route("/admin/audit", get(routes::admin::audit_log))
         .fallback(routes::not_found)
         .layer(DefaultBodyLimit::max(64 * 1024))

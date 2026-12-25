@@ -39,6 +39,10 @@ export interface PublicConfig {
     media_session?: boolean;
     offline_cache?: boolean;
     tauri_embedded_spa?: boolean;
+    mixes?: boolean;
+    fts_search?: boolean;
+    followed_artists?: boolean;
+    pioneer_theme?: boolean;
   };
 }
 
@@ -83,6 +87,7 @@ export interface Track {
   artwork_url: string | null;
   play_count: number | null;
   replay_gain?: ReplayGain | null;
+  music_brainz_id?: string | null;
 }
 
 export interface LyricWord {
@@ -118,6 +123,7 @@ export interface Album {
   genre: string | null;
   play_count: number | null;
   created: string | null;
+  music_brainz_id?: string | null;
 }
 
 export interface Artist {
@@ -127,6 +133,7 @@ export interface Artist {
   artwork_url: string | null;
   image_url: string | null;
   album_count: number | null;
+  music_brainz_id?: string | null;
 }
 
 export interface Genre {
@@ -151,12 +158,73 @@ export interface SearchItem {
   available: boolean;
   request_state: unknown;
   action: string;
+  album?: string | null;
+  genre?: string | null;
+  format?: string | null;
+  duration?: number | null;
 }
 
 export interface SearchResponse {
   query: string;
+  source?: 'fts5' | 'search3' | string;
   local: SearchItem[];
   remote: SearchItem[];
+}
+
+export interface Mix {
+  id: string;
+  kind: 'daily' | 'discover' | 'daylist' | 'radio' | string;
+  title: string;
+  description: string;
+  for_date: string;
+  track_ids: string[];
+  tracks: Track[];
+  created_at: number;
+  meta: Record<string, unknown> | null;
+}
+
+export interface MixesResponse {
+  date: string;
+  mixes: Mix[];
+}
+
+export interface FollowedArtist {
+  artist_id: string;
+  artist_name: string;
+  mbid: string | null;
+  cover_art: string | null;
+  followed_at: number;
+}
+
+export interface FollowedRelease {
+  id: string;
+  artist_id: string;
+  artist_name: string;
+  title: string;
+  year: number | null;
+  release_date: string | null;
+  cover_art: string | null;
+  artwork_url: string | null;
+  album_id: string | null;
+  mbid: string | null;
+  source: 'library' | 'musicbrainz' | string;
+  available: boolean;
+  release_type: string | null;
+}
+
+export interface FollowReleasesResponse {
+  followed_count: number;
+  releases: FollowedRelease[];
+  warnings?: string[];
+}
+
+export interface SearchIndexStatus {
+  items: number;
+  artists: number;
+  albums: number;
+  tracks: number;
+  indexed: boolean;
+  updated_at: number | null;
 }
 
 export interface FavoriteEntry {
@@ -251,6 +319,7 @@ export interface SystemInfo {
     active_sessions: number;
   };
   cache: { files: number; size_bytes: number };
+  search?: SearchIndexStatus;
   config: Record<string, unknown>;
 }
 
@@ -478,8 +547,33 @@ export const api = {
     submission?: boolean;
     completed?: boolean;
   }) => request<{ ok: boolean; play_id: number | null }>('/api/scrobble', { method: 'POST', body: payload }),
-  history: (limit = 30) =>
-    request<{ history: HistoryEntry[] }>(`/api/history${qs({ limit })}`),
+  history: (limit = 30, offset = 0) =>
+    request<{ history: HistoryEntry[]; limit: number; offset: number; total: number }>(
+      `/api/history${qs({ limit, offset })}`,
+    ),
+  mixes: () => request<MixesResponse>('/api/mixes'),
+  refreshMixes: () => request<MixesResponse>('/api/mixes/refresh', { method: 'POST' }),
+  mix: (id: string) => request<Mix>(`/api/mixes/${encodeURIComponent(id)}`),
+  follows: () => request<{ followed: FollowedArtist[] }>('/api/follows'),
+  toggleFollow: (payload: {
+    artist_id: string;
+    artist_name?: string;
+    mbid?: string | null;
+    following?: boolean;
+  }) =>
+    request<{ following: boolean; follow: FollowedArtist | null }>('/api/follows', {
+      method: 'POST',
+      body: payload,
+    }),
+  unfollow: (artistId: string) =>
+    request<{ ok: boolean; following: boolean }>(
+      `/api/follows/${encodeURIComponent(artistId)}`,
+      { method: 'DELETE' },
+    ),
+  followReleases: (refresh = false) =>
+    request<FollowReleasesResponse>(
+      `/api/follows/releases${qs({ refresh: refresh ? 'true' : undefined })}`,
+    ),
   lyrics: (id: string) =>
     request<{ lyrics: LyricsPayload }>(`/api/lyrics/${encodeURIComponent(id)}`),
 
@@ -557,6 +651,11 @@ export const api = {
         '/api/admin/scan',
         { method: 'POST' },
       ),
+    reindexSearch: () =>
+      request<{ ok: boolean; stats: SearchIndexStatus }>('/api/admin/search/reindex', {
+        method: 'POST',
+      }),
+    searchStatus: () => request<SearchIndexStatus>('/api/admin/search/status'),
     audit: (limit = 50, offset = 0) =>
       request<{ entries: AuditEntry[]; limit: number; offset: number }>(
         `/api/admin/audit${qs({ limit, offset })}`,

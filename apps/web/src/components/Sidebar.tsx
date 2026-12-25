@@ -1,4 +1,5 @@
 import {
+  Car,
   Disc3,
   Heart,
   Home,
@@ -104,6 +105,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       active: isActivePath(pathname, '/queue'),
       badge: queue.length > 0 ? queue.length : undefined,
     },
+    { label: t('nav.car'), to: '/car', icon: Car, active: isActivePath(pathname, '/car') },
   ];
 
   const accountNav: NavItem[] = [
@@ -186,7 +188,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         </div>
         <div className="mt-3 flex items-center gap-2 border-t border-border pt-3 font-mono text-[10px] uppercase tracking-wider text-faint">
           <Disc3 className="size-3.5" />
-          v0.1.0 · phase 1
+          v0.1.0 · phase 3
         </div>
       </div>
     </aside>

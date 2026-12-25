@@ -22,8 +22,6 @@ interface PlayerValue {
   currentIndex: number;
   currentTrack: Track | null;
   isPlaying: boolean;
-  currentTime: number;
-  duration: number;
   volume: number;
   playTrack: (track: Track, contextQueue?: Track[]) => void;
   playQueue: (tracks: Track[], startIndex?: number) => void;
@@ -36,9 +34,17 @@ interface PlayerValue {
   seek: (seconds: number) => void;
   setVolume: (volume: number) => void;
   jumpTo: (index: number) => void;
+  /** Nœud d'analyse Web Audio pour les visualiseurs (PULSE), null si indisponible. */
+  getAnalyser: () => AnalyserNode | null;
+}
+
+interface PlayerProgressValue {
+  currentTime: number;
+  duration: number;
 }
 
 const PlayerContext = createContext<PlayerValue | null>(null);
+const PlayerProgressContext = createContext<PlayerProgressValue | null>(null);
 
 const GAPLESS_HANDOFF_SECONDS = 0.12;
 const PREFETCH_AHEAD = 3;
@@ -54,6 +60,7 @@ interface AudioEngine {
   decks: [DeckNodes, DeckNodes];
   eq: BiquadFilterNode[];
   master: GainNode;
+  analyser: AnalyserNode;
 }
 
 function streamPath(track: Track, quality: PlaybackQuality): string {
@@ -239,7 +246,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         filters.push(filter);
       }
       filters[filters.length - 1].connect(master);
-      master.connect(ctx.destination);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 128;
+      analyser.smoothingTimeConstant = 0.78;
+      master.connect(analyser);
+      analyser.connect(ctx.destination);
 
       const buildDeck = (element: HTMLAudioElement): DeckNodes => {
         const source = ctx!.createMediaElementSource(element);
@@ -257,6 +268,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         decks: [buildDeck(el0), buildDeck(el1)],
         eq: filters,
         master,
+        analyser,
       };
       engineRef.current = engine;
       return engine;
@@ -897,6 +909,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     setVolumeState(Math.max(0, Math.min(1, value)));
   }, []);
 
+  const getAnalyser = useCallback(
+    () => engineRef.current?.analyser ?? null,
+    [],
+  );
+
   // Media Session API : métadonnées, état, position et actions système.
   useEffect(() => {
     if (!('mediaSession' in navigator)) return;
@@ -1016,8 +1033,6 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       currentIndex,
       currentTrack,
       isPlaying,
-      currentTime,
-      duration,
       volume,
       playTrack,
       playQueue,
@@ -1030,14 +1045,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       seek,
       setVolume,
       jumpTo,
+      getAnalyser,
     }),
     [
       queue,
       currentIndex,
       currentTrack,
       isPlaying,
-      currentTime,
-      duration,
       volume,
       playTrack,
       playQueue,
@@ -1050,12 +1064,20 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       seek,
       setVolume,
       jumpTo,
+      getAnalyser,
     ],
+  );
+
+  const progress = useMemo<PlayerProgressValue>(
+    () => ({ currentTime, duration }),
+    [currentTime, duration],
   );
 
   return (
     <PlayerContext.Provider value={value}>
-      {children}
+      <PlayerProgressContext.Provider value={progress}>
+        {children}
+      </PlayerProgressContext.Provider>
       <audio
         ref={deck0Ref}
         crossOrigin="anonymous"
@@ -1080,6 +1102,15 @@ export function usePlayer(): PlayerValue {
   const context = useContext(PlayerContext);
   if (!context) {
     throw new Error('usePlayer must be used within PlayerProvider');
+  }
+  return context;
+}
+
+/** Position de lecture isolée : seuls les composants abonnés se re-rendent à chaque tick. */
+export function usePlayerProgress(): PlayerProgressValue {
+  const context = useContext(PlayerProgressContext);
+  if (!context) {
+    throw new Error('usePlayerProgress must be used within PlayerProvider');
   }
   return context;
 }

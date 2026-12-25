@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { Disc3, Loader2, Mic2, Music2, Search, Sparkles } from 'lucide-react';
+import { Disc3, Loader2, Mic2, Music2, Search, SlidersHorizontal, Sparkles } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 
@@ -22,18 +22,18 @@ function toTrack(item: SearchItem): Track {
     title: item.title,
     artist: item.artist,
     artist_id: null,
-    album: null,
+    album: item.album ?? null,
     album_id: null,
-    album_artist: null,
+    album_artist: item.artist,
     track_number: null,
     disc_number: null,
     year: item.year,
-    genre: null,
-    duration: null,
+    genre: item.genre ?? null,
+    duration: item.duration ?? null,
     bit_rate: null,
     size: null,
     content_type: null,
-    suffix: null,
+    suffix: item.format ?? null,
     cover_art: null,
     artwork_url: item.artwork_url,
     play_count: null,
@@ -51,7 +51,7 @@ function toAlbum(item: SearchItem): Album {
     song_count: null,
     duration: null,
     year: item.year,
-    genre: null,
+    genre: item.genre ?? null,
     play_count: null,
     created: null,
   };
@@ -93,6 +93,19 @@ export function SearchScreen() {
     const value = term.trim();
     navigate(value ? `/search?q=${encodeURIComponent(value)}` : '/search');
   };
+
+  const toggleFilter = (token: string) => {
+    const tokens = term.trim().split(/\s+/).filter(Boolean);
+    const nextTokens = tokens.includes(token)
+      ? tokens.filter((item) => item !== token)
+      : [...tokens, token];
+    const next = nextTokens.join(' ');
+    setTerm(next);
+    navigate(next ? `/search?q=${encodeURIComponent(next)}` : '/search');
+  };
+
+  const activeTokens = new Set(term.trim().split(/\s+/).filter(Boolean));
+  const quickFilters = ['is:liked', 'format:flac', 'kind:track', 'kind:album', 'kind:artist'];
 
   const local = query.data?.local ?? [];
   const artists = local.filter((item) => item.kind === 'artist');
@@ -144,6 +157,32 @@ export function SearchScreen() {
           {t('search.submit')}
         </button>
       </form>
+
+      <div className="mb-5 flex flex-wrap items-center gap-2 text-xs text-muted">
+        <span className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-faint">
+          <SlidersHorizontal className="size-3.5" />
+          {t('search.filtersHint')}
+        </span>
+        {quickFilters.map((token) => (
+          <button
+            key={token}
+            type="button"
+            onClick={() => toggleFilter(token)}
+            aria-pressed={activeTokens.has(token)}
+            className={cn(
+              'rounded-full border px-2.5 py-1 font-mono text-[10px] transition-colors',
+              activeTokens.has(token)
+                ? 'border-accent/50 bg-accent/15 text-accent'
+                : 'border-border bg-surface text-muted hover:border-border-strong hover:text-text',
+            )}
+          >
+            {token}
+          </button>
+        ))}
+        <span className="hidden text-[10px] text-faint lg:inline">
+          {t('search.filtersSyntax')}
+        </span>
+      </div>
 
       {!q.trim() ? (
         <EmptyBlock

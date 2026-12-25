@@ -1,3 +1,4 @@
+pub mod musicbrainz;
 pub mod navidrome;
 
 use crate::{error::ApiError, integrations::navidrome::SubsonicClient, state::AppState};

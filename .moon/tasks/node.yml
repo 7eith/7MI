@@ -8,6 +8,7 @@ inheritedBy:
 fileGroups:
   sources:
     - src/**/*
+    - scripts/**/*
     - index.html
     - public/**/*
     - vite.config.ts

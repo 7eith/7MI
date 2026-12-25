@@ -1,5 +1,5 @@
-import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, Disc3, Mic2 } from 'lucide-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ArrowLeft, Disc3, Mic2, UserCheck, UserPlus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import { AlbumGrid } from '../components/AlbumCard';
@@ -9,6 +9,7 @@ import { ghostButtonClass } from '../components/Form';
 import { RatingStars } from '../components/RatingStars';
 import { api, mediaUrl } from '../lib/api';
 import type { Artist } from '../lib/api';
+import { useAuthUser } from '../lib/auth';
 import { initials } from '../lib/format';
 import { useI18n } from '../lib/i18n';
 import { useRouter } from '../lib/router';
@@ -40,14 +41,38 @@ function ArtistPortrait({ artist }: { artist: Artist }) {
 export function ArtistScreen({ id }: { id: string }) {
   const { t } = useI18n();
   const { back } = useRouter();
+  const user = useAuthUser();
+  const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: ['library', 'artist', id],
     queryFn: () => api.artist(id),
     staleTime: 60_000,
   });
+  const followsQuery = useQuery({
+    queryKey: ['user', user.id, 'follows'],
+    queryFn: api.follows,
+    staleTime: 60_000,
+    retry: false,
+  });
 
   const artist = query.data?.artist;
   const albums = query.data?.albums ?? [];
+  const following = Boolean(
+    followsQuery.data?.followed.some((entry) => entry.artist_id === id),
+  );
+  const followMutation = useMutation({
+    mutationFn: () =>
+      api.toggleFollow({
+        artist_id: id,
+        artist_name: artist?.name,
+        mbid: artist?.music_brainz_id ?? null,
+        following: !following,
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['user', user.id, 'follows'] });
+      void queryClient.invalidateQueries({ queryKey: ['user', user.id, 'followReleases'] });
+    },
+  });
 
   return (
     <div>
@@ -86,6 +111,27 @@ export function ArtistScreen({ id }: { id: string }) {
                 <div className="rounded-xl border border-border bg-surface px-2 py-1">
                   <RatingStars kind="artist" id={artist.id} />
                 </div>
+                <button
+                  type="button"
+                  onClick={() => followMutation.mutate()}
+                  disabled={followMutation.isPending}
+                  aria-pressed={following}
+                  className={`inline-flex min-h-10 items-center gap-1.5 rounded-xl border px-3 text-sm font-medium transition-colors disabled:opacity-50 ${
+                    following
+                      ? 'border-accent/50 bg-accent/15 text-accent'
+                      : 'border-border bg-surface text-text hover:border-border-strong hover:bg-surface-2'
+                  }`}
+                >
+                  {following ? (
+                    <UserCheck className="size-4" />
+                  ) : (
+                    <UserPlus className="size-4" />
+                  )}
+                  {following ? t('artist.following') : t('artist.follow')}
+                </button>
+                {followMutation.isError ? (
+                  <span className="text-xs text-danger">{t('artist.followError')}</span>
+                ) : null}
               </div>
             </div>
           </section>

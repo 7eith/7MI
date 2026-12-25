@@ -956,6 +956,7 @@ const CONFIG_ROWS: Array<[key: string, labelKey: MessageKey]> = [
   ['navidrome_client_name', 'admin.system.config.navidrome_client_name'],
   ['lidarr_url', 'admin.system.config.lidarr_url'],
   ['lidarr_api_key_configured', 'admin.system.config.lidarr_api_key_configured'],
+  ['musicbrainz_url', 'admin.system.config.musicbrainz_url'],
   ['musicbrainz_user_agent', 'admin.system.config.musicbrainz_user_agent'],
   ['lrclib_url', 'admin.system.config.lrclib_url'],
 ];
@@ -1042,6 +1043,18 @@ function SystemTab() {
     onError: (error) => setNotice({ variant: 'error', text: errorMessage(error) }),
   });
 
+  const reindexMutation = useMutation({
+    mutationFn: api.admin.reindexSearch,
+    onSuccess: (result) => {
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'system'] });
+      setNotice({
+        variant: 'success',
+        text: t('admin.system.searchReindexed', { items: result.stats.items }),
+      });
+    },
+    onError: (error) => setNotice({ variant: 'error', text: errorMessage(error) }),
+  });
+
   if (query.isLoading) return <LoadingBlock label={t('admin.system.loading')} />;
 
   if (query.isError) {
@@ -1086,6 +1099,28 @@ function SystemTab() {
               <Trash2 className="size-4 text-accent" />
             )}
             {t('admin.system.clearCache')}
+          </button>
+          <button
+            type="button"
+            disabled={reindexMutation.isPending}
+            onClick={() => {
+              if (window.confirm(t('admin.system.searchReindexConfirm'))) {
+                reindexMutation.mutate();
+              }
+            }}
+            className={secondaryButtonClass}
+            title={
+              system.search
+                ? t('admin.system.searchIndexed', { count: system.search.items })
+                : undefined
+            }
+          >
+            {reindexMutation.isPending ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : (
+              <Search className="size-4 text-accent" />
+            )}
+            {t('admin.system.searchReindex')}
           </button>
           <button
             type="button"

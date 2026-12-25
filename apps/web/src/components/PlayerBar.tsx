@@ -14,7 +14,7 @@ import { useEffect, useState } from 'react';
 import { mediaUrl } from '../lib/api';
 import { cn, formatDuration } from '../lib/format';
 import { useI18n } from '../lib/i18n';
-import { usePlayer } from '../lib/player';
+import { usePlayer, usePlayerProgress } from '../lib/player';
 import { useRouter } from '../lib/router';
 import { AddToPlaylistButton } from './AddToPlaylistButton';
 import { FavoriteButton } from './FavoriteButton';
@@ -46,8 +46,6 @@ export function PlayerBar() {
   const {
     currentTrack,
     isPlaying,
-    currentTime,
-    duration,
     volume,
     queue,
     togglePlay,
@@ -56,6 +54,7 @@ export function PlayerBar() {
     seek,
     setVolume,
   } = usePlayer();
+  const { currentTime, duration } = usePlayerProgress();
   const { navigate } = useRouter();
   const [mobileSeeking, setMobileSeeking] = useState<number | null>(null);
   const [lyricsOpen, setLyricsOpen] = useState(false);

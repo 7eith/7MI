@@ -1,30 +1,27 @@
 # 7MI
 
-Personal music client (**Navidrome / OpenSubsonic**) — **React PWA + Tauri 2 (Phase 2) + Rust/Axum Core**, monorepo managed with **[Titon](https://titon.dev/)** (Moon + Proto).
+Personal music client (**Navidrome / OpenSubsonic**) — **React PWA + Tauri 2 + Rust/Axum Core**, monorepo managed with **[Titon](https://titon.dev/)** (Moon + Proto).
 
 > Full design document: [`ARCHITECTURE.md`](./ARCHITECTURE.md)
 
 ---
 
-## Status: Phase 2 complete ✅ — Listening quality
+## Status: Phase 3 complete ✅ — Spotify-like + 2DIN Pioneer theme
 
-Phase 1 (multi-user MVP + admin) is complete and unchanged; Phase 2 adds the listening experience below.
+Phases 1 (multi-user MVP + admin) and 2 (listening quality) are complete and unchanged; Phase 3 adds the features below.
 
-| Phase 2 item | Status |
+| Phase 3 item | Status |
 |---|---|
-| Dual `<audio>` decks + Web Audio graph (preload next track, gapless handoff, crossfade 0–12 s) | ✅ |
-| ReplayGain (track/album gain + peak limiting) read from OpenSubsonic metadata through gain nodes | ✅ |
-| 10-band Web Audio equalizer (32 Hz–16 kHz, presets, saved per user in preferences) | ✅ |
-| Lyrics: OpenSubsonic `getLyricsBySongId` + LRCLIB fallback, LRC parser (line & word timings), disk cache with negative caching, rate limit | ✅ |
-| Lyrics panel in the player: synced auto-scroll, click-to-seek, synced/unsynced/source badges | ✅ |
-| Scrobbling: Core play history recorded first, Navidrome `scrobble` best-effort, `submission=false` now-playing notice | ✅ |
-| Media Session API (metadata, playback/position state, play/pause/prev/next/seek/stop actions) | ✅ |
-| Keyboard shortcuts: Space play/pause, ←/→ seek ±5 s (ignored while typing or on controls), `prefers-reduced-motion` respected | ✅ |
-| Service worker runtime caches: artwork (CacheFirst), lyrics (StaleWhileRevalidate), audio preload cache with Range support (next 3 tracks) | ✅ |
-| Tauri 2 Option B scaffold (`apps/desktop`): embedded SPA, Bearer token in OS keychain via Rust commands, cross-origin audio CORS/CSP | ✅ (scaffold; requires a WebKitGTK/Tauri toolchain to build) |
-| Core tests: 31 passing (unit LRC parser, LRCLIB fallback + cache, scrobble without Navidrome, Phase 1 suites) | ✅ |
+| Local history → per-user **Daily Mixes** (3–6 genre/artist buckets), **Discover Weekly** (unplayed/least-played, taste affinity), **Daylist** (time-of-day genres) and **Radio** (similar songs), deterministic per user/date and persisted in `mixes` | ✅ |
+| **FTS5 search** (`search_fts` + `search_items` metadata index) with typo-tolerant fallback and filters `artist:`, `album:`, `title:`, `genre:`, `year:` (exact/range/operators), `format:`, `kind:`, `is:liked`; `search3` fallback while the index is empty; admin reindex endpoint + UI button | ✅ |
+| **Followed artists** (`followed_artists` per user) with follow/unfollow on artist pages and a home section merging local Navidrome albums with **MusicBrainz** release-groups (1 req/s limiter, 15 min disk cache, missing releases flagged `available=false`) | ✅ |
+| **2DIN theme** based on `adainstarks/PioneerVFD` (MIT): `--pvfd-*` tokens, chrome faceplate, 15 tints, LCD/VFD palette, `FULL`/`ECO`, `DIM`, `ATT`, `PULSE`, user preference persistence, Settings appearance panel | ✅ |
+| **Pioneer animations** from `youxufkhan/carozerra` (MIT): TypeScript `.lkd` decoder (`zLKD → gzip → tar → BMP`), 256×64 `OelDisplay` canvas at ~16.7 fps, nearest-neighbor + scanlines, pause on reduced motion/offscreen/ECO, `PULSE` via Web Audio `AnalyserNode`, 5 lightweight clips loaded on demand (active + neighbor) and cached in IndexedDB/service worker, `THIRD-PARTY-NOTICES.md` | ✅ |
+| **Car mode** (`/car`): standalone full-screen faceplate, large touch controls (≥ 48 px), landscape 800×480/1024×600, presets, seek, volume, clock, network/quality indicators, OEL clip cycling | ✅ |
+| **Performance + bundle budget**: lazy-loaded screens, player progress split into a dedicated context (list ticks no longer re-render lists), analyser node in the existing Web Audio graph, lazy/async artwork, `content-visibility` rows, gzip budget script (`pnpm --filter @7mi/web budget`) | ✅ |
+| Core tests: **41 passing** (unit FTS parser/edits/mixes/decoder contracts + integration FTS filters/isolation, mixes cache/isolation, follows/MusicBrainz cache, Phase 1–2 suites) | ✅ |
 
-Next step: **Phase 3** — Spotify-like features + 2DIN Pioneer theme (history/mixes, FTS5 search, followed-artist releases, PioneerVFD tokens/faceplate, carozerra `.lkd` animations, performance budget).
+Next step: **Phase 4** — Music requests (Lidarr + MusicBrainz bridge, unified local/remote search, Listen/Request, quotas, admin request queue).
 
 ---
 
@@ -189,10 +186,11 @@ moon run infra:down
 ## Features (PWA)
 
 - **Auth & onboarding** — first-admin setup, login, forced password change, logout with full local state purge (player, TanStack Query cache, Cache Storage).
-- **Home** — greeting, recently played tracks, recently added albums, frequently played albums, favorites shortcut.
-- **Search** — debounced local `search3` results grouped by artists / albums / tracks (remote MusicBrainz/Lidarr search is Phase 4).
+- **Home** — greeting, daily mixes / Discover Weekly / daylist / radio cards, followed-artist releases (local + MusicBrainz), recently played tracks, recently added albums, frequently played albums, favorites shortcut.
+- **Search** — debounced local search: FTS5 index with typo tolerance and filters (`artist:`, `album:`, `year:`, `format:flac`, `kind:`, `is:liked`), quick filter chips, grouped artists / albums / tracks; falls back to `search3` while the index is empty. Admin can reindex from System (remote Lidarr search is Phase 4).
 - **Library** — Albums (sort + pagination), Artists (client-side filter), Genres.
-- **Album / Artist pages** — artwork, metadata, favorite + 0–5 rating, play album / shuffle, track list with per-track actions.
+- **Album / Artist pages** — artwork, metadata, favorite + 0–5 rating, follow/unfollow artist, play album / shuffle, track list with per-track actions.
+- **Car mode** — standalone `/car` 2DIN faceplate: chrome panel, OEL clip display, tinted LCD metadata, presets, seek, volume, ATT/DIM/LST/PULSE/OEL/FULL-ECO controls, clock/network/quality indicators.
 - **Favorites** — tracks, albums and artists with filters and "play tracks".
 - **Playlists** — create, edit name/description, delete, play/shuffle, add/remove tracks, reorder (up/down), add-to-playlist popover from any track row or player bar.
 - **Queue** — jump to track, remove from queue, clear queue.
@@ -200,7 +198,7 @@ moon run infra:down
 - **Lyrics** — modal panel with synced auto-scroll, click-to-seek, unsynced fallback, source badge (Navidrome/LRCLIB), cached by the service worker.
 - **PWA offline** — service worker caches app shell, artwork (500 entries / 30 days), lyrics (200 / 7 days) and preloads the next 3 tracks into a Range-aware audio cache (12 / 24 h); logout purges user caches while keeping the app-shell precache.
 - **Account** — profile, role, last login, recent listening history, change password, logout.
-- **Settings** — playback quality (`original`, `320`, `192`, `128` kbps) and automatic scrobbling, stored per user in `user_preferences`.
+- **Settings** — playback quality (`original`, `320`, `192`, `128` kbps), automatic scrobbling, crossfade, ReplayGain, 10-band EQ, language, and the **2DIN appearance panel** (Studio/Pioneer theme, 15 tints, OEL clip, FULL/ECO, PULSE, animations, DIM), stored per user in `user_preferences`.
 - **Admin** (role `admin` only, server-enforced via `AdminUser`) — Users (search/filter, create with generated password, edit, reset password, revoke sessions, activate/deactivate, soft delete), Sessions, System (health checks, stats, cache clear, Navidrome scan, read-only masked config), Audit log with pagination.
 - **PWA** — manifest, icons 192/512, generated service worker (`vite-plugin-pwa`), dark amber theme, responsive mobile drawer + bottom player.
 
@@ -230,7 +228,8 @@ moon run infra:down
 │   │   ├── moon.yml
 │   │   ├── migrations/
 │   │   │   ├── 0001_init.sql
-│   │   │   └── 0002_phase1.sql
+│   │   │   ├── 0002_phase1.sql
+│   │   │   └── 0003_phase3.sql
 │   │   ├── src/
 │   │   │   ├── main.rs        # bootstrap, Navidrome service account, graceful shutdown
 │   │   │   ├── lib.rs         # build_app, CSP/CSRF/CORS, static SPA
@@ -239,36 +238,43 @@ moon run infra:down
 │   │   │   ├── crypto.rs      # Argon2id, AES-256-GCM, tokens, Subsonic MD5 token
 │   │   │   ├── rate_limit.rs  # sliding-window limiter (login/setup)
 │   │   │   ├── audit.rs       # audit_log writer
+│   │   │   ├── search.rs      # FTS5 index, query parser/filters, fuzzy fallback, reindex
+│   │   │   ├── mixes.rs       # daily mixes, discover weekly, daylist, radio
+│   │   │   ├── lyrics.rs      # OpenSubsonic + LRCLIB lyrics + cache
 │   │   │   ├── db.rs / error.rs / state.rs
 │   │   │   ├── integrations/
 │   │   │   │   ├── mod.rs
-│   │   │   │   └── navidrome.rs   # OpenSubsonic client + normalized models + bootstrap
-│   │   │   └── routes/        # auth, setup, music, favorites, playlists, preferences, admin, health, config
+│   │   │   │   ├── navidrome.rs   # OpenSubsonic client + normalized models + bootstrap
+│   │   │   │   └── musicbrainz.rs # release-group lookup, 1 req/s, 15 min cache
+│   │   │   └── routes/        # auth, setup, music, mixes, follows, favorites, playlists, preferences, admin, health, config
 │   │   └── tests/
 │   │       ├── api.rs         # health, config, CORS, headers, 404
 │   │       ├── auth.rs        # setup, login, Bearer/Tauri, password change, admin CRUD
 │   │       ├── isolation.rs   # per-user isolation + login rate limiting
 │   │       ├── navidrome.rs   # mock Navidrome: proxy, cache, stream Range, service account
+│   │       ├── phase3.rs      # FTS filters/fuzzy/isolation, mixes cache/isolation, follows/MusicBrainz
 │   │       └── common/mod.rs
 │   └── web/                   # React/Vite PWA
 │       ├── moon.yml
-│       ├── public/            # favicon + PWA icons 192/512
+│       ├── scripts/check-budget.mjs  # gzip bundle budgets + clip checks
+│       ├── public/            # favicon, PWA icons, oel/clips/*.lkd (5 on-demand clips)
 │       ├── src/
-│       │   ├── App.tsx        # config → setup/login/password gate → shell + routes
+│       │   ├── App.tsx        # config → setup/login/password gate → lazy routes + car shell
 │       │   ├── components/    # Sidebar, Topbar, PlayerBar, LyricsPanel, TrackList, Album/ArtistCard, Modal, Form, Feedback…
+│       │   ├── features/theme/pioneer/  # tokens.css, theme.ts, ThemeProvider, PioneerFaceplate, OelDisplay, lkd.ts, clips.ts, THIRD-PARTY-NOTICES.md
 │       │   ├── lib/
 │       │   │   ├── api.ts         # typed API client
 │       │   │   ├── router.tsx     # lightweight history router
 │       │   │   ├── auth.tsx       # AuthContext / useAuthUser
 │       │   │   ├── cache.ts       # clearUserCache (account switching)
 │       │   │   ├── logout.ts      # session revocation + local purge
-│       │   │   ├── player.tsx     # dual-deck Web Audio player, ReplayGain/EQ, Media Session, scrobble
+│       │   │   ├── player.tsx     # dual-deck Web Audio player, ReplayGain/EQ, analyser, split progress context
 │       │   │   ├── native.ts      # Tauri OS-keychain token adapter (web no-op)
 │       │   │   ├── preferences.tsx
 │       │   │   └── format.ts
-│       │   ├── screens/       # Auth, Home, Search, Library, Album, Artist, Favorites, Playlists, Playlist, Queue, Account, Settings, Admin
+│       │   ├── screens/       # Auth, Home, Search, Library, Album, Artist, Favorites, Playlists, Playlist, Queue, Account, Settings, Car, Admin
 │       │   └── index.css      # Tailwind v4 tokens + base
-│       └── vite.config.ts     # React, Tailwind, VitePWA, /api proxy
+│       └── vite.config.ts     # React, Tailwind, VitePWA (artwork/lyrics/oel/audio runtime caches), /api proxy
 ├── apps/desktop/              # Tauri 2 Option B shell (not in Cargo/pnpm workspace)
 │   ├── package.json
 │   ├── README.md
@@ -289,7 +295,7 @@ All JSON uses `snake_case`. Errors use `{ "error": { "code": "...", "message": "
 | Method | Path | Description |
 |---|---|---|
 | GET | `/api/health` | DB check + Navidrome ping + Lidarr configured status, uptime, version |
-| GET | `/api/config` | Public config: version, `phase: 2`, `setup_required`, `registration_enabled`, capability flags (lyrics, gapless, equalizer, media_session, offline_cache, tauri_embedded_spa) |
+| GET | `/api/config` | Public config: version, `phase: 3`, `setup_required`, `registration_enabled`, capability flags (lyrics, gapless, equalizer, media_session, offline_cache, tauri_embedded_spa, mixes, fts_search, followed_artists, pioneer_theme) |
 | POST | `/api/setup` | Create first admin `{setup_token, username, password, display_name?}` (only when `users` is empty) |
 | POST | `/api/auth/login` | `{username, password}` → `{user, expires_at, token?}` (`token` only for allowed Tauri origins) + `Set-Cookie: sid=…` for PWA |
 | POST | `/api/auth/logout` | Revoke current session and clear cookie |
@@ -306,13 +312,20 @@ All JSON uses `snake_case`. Errors use `{ "error": { "code": "...", "message": "
 | GET | `/api/artists` | `{artists}` |
 | GET | `/api/artists/{id}` | `{artist, albums}` |
 | GET | `/api/songs/{id}` | `{song}` |
-| GET | `/api/search?q=` | `{query, local: [{id, kind, title, artist, year, artwork_url, available, request_state, action}], remote: []}` |
+| GET | `/api/search?q=` | FTS5 local search when indexed (`source: fts5`), filters + typo fallback; falls back to Navidrome `search3` while empty. Returns `{query, source?, local: [{id, kind, title, artist, album?, genre?, format?, duration?, year, artwork_url, available, request_state, action}], remote: []}` |
 | GET | `/api/genres` | `{genres}` |
 | GET | `/api/stream/{id}?format=&maxBitRate=` | Audio stream proxy, forwards `Range` and returns 200/206/416 + range headers, `Cache-Control: private, no-store` |
 | GET | `/api/cover/{id}?size=` | Cached artwork (`32..1200`), `ETag` + `304`, `Cache-Control: public, max-age=31536000, immutable` |
 | GET | `/api/lyrics/{id}` | `{lyrics: {source, synced, lines: [{start, end, text, words?}], plain}}` — OpenSubsonic first, LRCLIB fallback, 7-day positive / 1-day negative disk cache |
 | POST | `/api/scrobble` | `{track_id, album_id?, artist_id?, position_seconds?, submission?, completed?}` → records play in Core history first, then notifies Navidrome best-effort (`submission=false` for now playing) |
-| GET | `/api/history?limit=` | Current user's play history |
+| GET | `/api/history?limit=&offset=` | Current user's play history (paginated, includes `total`) |
+| GET | `/api/mixes` | `{date, mixes}`: persisted per-user Daily Mixes, Discover Weekly, Daylist, Radio (tracks resolved) |
+| POST | `/api/mixes/refresh` | Force regenerate today's / current week's mixes for the current user |
+| GET | `/api/mixes/{id}` | One mix owned by the current user (404 `mix_not_found` otherwise) |
+| GET | `/api/follows` | Followed artists for the current user |
+| POST | `/api/follows` | Follow/unfollow `{artist_id, artist_name?, mbid?, following?}` |
+| DELETE | `/api/follows/{artist_id}` | Unfollow an artist |
+| GET | `/api/follows/releases?limit=&refresh=` | `{followed_count, releases, warnings}` merging local albums (`available=true`) and MusicBrainz release-groups (`available=false`, cached 15 min) |
 
 ### User data (isolated by `user_id` from session)
 
@@ -340,6 +353,8 @@ All JSON uses `snake_case`. Errors use `{ "error": { "code": "...", "message": "
 | GET | `/api/admin/system` | Health checks, stats, cache size, read-only masked config |
 | POST | `/api/admin/cache/clear` | Clear artwork + lyrics cache |
 | POST | `/api/admin/scan` | Trigger Navidrome library scan |
+| POST | `/api/admin/search/reindex` | Rebuild the local FTS5 index (artists, albums, tracks) from Navidrome; audit `search.reindex` |
+| GET | `/api/admin/search/status` | Index statistics (`items`, `artists`, `albums`, `tracks`, `indexed`, `updated_at`) |
 | GET | `/api/admin/audit?limit=&offset=` | Audit log entries |
 
 Guarantees enforced server-side: last active admin cannot be demoted/deactivated/deleted; admins cannot deactivate/delete themselves; temporary passwords are shown once and never logged in audit details; secrets are never returned by the admin API.
@@ -369,7 +384,8 @@ See [`.env.example`](./.env.example). Key variables:
 | `NAVIDROME_SERVICE_PASSWORD` | — | Initial service-account password (encrypted token stored at boot; may be removed afterwards) |
 | `NAVIDROME_CLIENT_NAME` | `7mi` | OpenSubsonic `c` parameter |
 | `LIDARR_URL` / `LIDARR_API_KEY` | — | Phase 4 placeholders (never returned in plaintext) |
-| `MUSICBRAINZ_USER_AGENT` | `7MI/0.1 (contact@example.com)` | Phase 4 placeholder |
+| `MUSICBRAINZ_URL` | `https://musicbrainz.org` | MusicBrainz API base (followed-artist releases) |
+| `MUSICBRAINZ_USER_AGENT` | `7MI/0.1 (contact@example.com)` | Required MusicBrainz User-Agent |
 | `LRCLIB_URL` | `https://lrclib.net` | Lyrics fallback URL |
 | `WEB_DIST_DIR` | — | When set, Core serves the SPA (`index.html` fallback) |
 | `RUST_LOG` | `info,tower_http=debug` | Log filter |
@@ -390,13 +406,19 @@ See [`.env.example`](./.env.example). Key variables:
 
 ---
 
-## Known limitations (Phase 2)
+- **Bundle budget**: `pnpm --filter @7mi/web build` runs `scripts/check-budget.mjs` after Vite: entry JS gzip ≤ 180 KB, entry CSS gzip ≤ 25 KB, initial JS+CSS gzip ≤ 200 KB, largest async chunk ≤ 60 KB, total JS gzip ≤ 220 KB, ≤ 6 on-demand `.lkd` clips (≤ 100 KB) and no `.lkd` in `dist/assets`. Current build: ~117 KB entry JS gzip, ~13 KB CSS gzip, 5 clips (~50 KB).
+- **Theme assets**: PioneerVFD and carozerra are MIT; notices and font licensing notes are in `apps/web/src/features/theme/pioneer/THIRD-PARTY-NOTICES.md`. Only 5 lightweight `.lkd` clips ship by default; all other clips would need import (custom `.lkd` drag & drop is planned for later).
+
+## Known limitations (Phase 3)
 
 - No public signup (`APP_REGISTRATION_ENABLED` is exposed but there is no registration route yet).
-- Remote search / Lidarr requests are Phase 4 (`/api/search` returns `remote: []`).
+- Remote search / Lidarr requests are Phase 4 (`/api/search` returns `remote: []`). Followed-artist remote releases come from MusicBrainz only and are shown as not available until imported.
+- The FTS5 index is built on demand from the admin System tab (`POST /api/admin/search/reindex`); until then `/api/search` keeps using Navidrome `search3`. Re-run reindex after significant library scans.
+- Mixes need either the FTS5 index or a reachable Navidrome service account (they fall back to `getRandomSongs`); an empty library returns no mixes. Mixes are cached per user/date/week, so `POST /api/mixes/refresh` or the next day/week picks up new history.
 - The Tauri scaffold (`apps/desktop`) is provided but was not compiled in the original WSL environment (no WebKitGTK / Tauri toolchain). Native MPRIS/global shortcuts/tray and full offline library downloads are Phase 5.
 - In `tauri dev` the provisional Vite origin (`http://localhost:5173`) is not a Tauri origin, so the Core returns a cookie; build the SPA with `VITE_API_BASE_URL` for the full Bearer/keychain flow under `tauri://localhost`.
 - Crossfade is a linear gain ramp between decks (no beat matching); ReplayGain relies on `replayGain` tags exposed by Navidrome/OpenSubsonic and falls back to unity gain when absent.
 - Offline next-track audio caching stores full streams fetched by the service worker (limited to 12 entries / 24 h); explicit per-track downloads to OPFS/native filesystem are Phase 5.
 - Playlist reorder is done via full ordered `track_ids` replacement; duplicates and unavailable tracks are handled conservatively.
+- The 2DIN OEL clips are decoded on demand (256×64 canvas, ~16.7 fps); custom `.lkd` import via drag & drop is not exposed yet (decoder enforces a 4 MB size limit for future import). PULSE uses the existing Web Audio graph, so bars appear once playback has started the audio context.
 - Docker image build not exercised in the original WSL environment (Docker Desktop disabled).

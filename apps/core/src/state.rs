@@ -21,6 +21,8 @@ pub struct AppState {
     pub login_limiter: Arc<Mutex<RateLimiter>>,
     /// Limiteur global des appels LRCLIB (paroles).
     pub lrclib_limiter: Arc<Mutex<RateLimiter>>,
+    /// Dernier appel MusicBrainz (respecte la limite 1 requête/seconde).
+    pub musicbrainz_gate: Arc<Mutex<Instant>>,
 }
 
 impl AppState {
@@ -39,6 +41,7 @@ impl AppState {
             navidrome: Arc::new(RwLock::new(None)),
             login_limiter: Arc::new(Mutex::new(RateLimiter::new(Duration::from_secs(300), 10))),
             lrclib_limiter: Arc::new(Mutex::new(RateLimiter::new(Duration::from_secs(60), 30))),
+            musicbrainz_gate: Arc::new(Mutex::new(Instant::now() - Duration::from_secs(2))),
         }
     }
 }

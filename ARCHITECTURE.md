@@ -1,7 +1,7 @@
 # 7MI — Navidrome Music Client (PWA + Tauri + Rust/Axum Core)
 
 > Design document — December 25, 2026  
-> Status: working draft, keep up to date.
+> Status: Phase 3 complete ✅ — Phases 0–2 archived in §12.
 
 ---
 
@@ -1358,14 +1358,14 @@ services:
 - [x] Service worker + artwork/next-track cache.
 - [x] Tauri V1: embedded SPA, Bearer + keychain, audio CORS.
 
-### Phase 3 — Spotify-like + 2DIN theme
+### Phase 3 — Spotify-like + 2DIN theme ✅
 
-- [ ] Local history + per-user daily mixes / discover / daylist.
-- [ ] FTS5 search + filters.
-- [ ] Followed-artist releases.
-- [ ] 2DIN theme based on `adainstarks/PioneerVFD` (React tokens/faceplate).
-- [ ] Pioneer animations via `youxufkhan/carozerra` (`.lkd` decoder + clips).
-- [ ] Performance optimizations + bundle budget.
+- [x] Local history + per-user daily mixes / discover / daylist (+ radio).
+- [x] FTS5 search + filters.
+- [x] Followed-artist releases.
+- [x] 2DIN theme based on `adainstarks/PioneerVFD` (React tokens/faceplate).
+- [x] Pioneer animations via `youxufkhan/carozerra` (`.lkd` decoder + clips).
+- [x] Performance optimizations + bundle budget.
 
 ### Phase 4 — Music requests
 
@@ -1393,8 +1393,8 @@ services:
 - **User management**: Core as identity provider + Navidrome service account (or no service account with Core-only). Still to define: per-user Lidarr request quota (active vs daily), admin approval, password policy.
 - **Navidrome and auth**: if Navidrome is kept, the Core uses a service account; app users remain managed by the Core.
 - **Tauri**: Option B selected (embedded SPA, Bearer + keychain, CORS). The fine-grained offline strategy remains to be defined (what works offline, sync queue, expired session).
-- **2DIN theme**: references received (`adainstarks/PioneerVFD` + `youxufkhan/carozerra`, MIT); the theme module still needs to be implemented in Phase 3 (tokens, OelDisplay, `.lkd` decoder, on-demand clips).
-- **Search3 or FTS5 from the start?** `search3` in V1; FTS5 in Phase 3.
+- **2DIN theme**: implemented in Phase 3 (`features/theme/pioneer`: tokens, 15 tints, chrome faceplate, OEL canvas, `.lkd` decoder, 5 on-demand clips, IndexedDB/SW cache, `THIRD-PARTY-NOTICES.md`); references are `adainstarks/PioneerVFD` + `youxufkhan/carozerra` (MIT). Custom `.lkd` drag & drop import remains future work.
+- **Search3 or FTS5 from the start?** `search3` fallback in V1; FTS5 active in Phase 3 once indexed via admin (`search_items` + `search_fts`, filters + fuzzy fallback).
 - **Offline downloads**: personal library only; do not confuse with ripping third-party services.
 - **Key backup/rotation**: document the `APP_SECRET_KEY` rotation procedure.
 - **Per-user scrobbling**: V1 via the Navidrome service account; direct per-user Last.fm/ListenBrainz scrobbling to be studied in V3.

@@ -1,12 +1,13 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CircleAlert, Loader2, RefreshCw, SearchX, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { ErrorBlock } from './components/Feedback';
+import { ErrorBlock, LoadingBlock } from './components/Feedback';
 import { PlayerBar } from './components/PlayerBar';
 import { Sidebar } from './components/Sidebar';
 import { Topbar } from './components/Topbar';
+import { ThemeProvider } from './features/theme/pioneer/ThemeProvider';
 import { api, clearStoredSession, restoreBearerToken } from './lib/api';
 import type { PublicConfig, User } from './lib/api';
 import { AuthContext } from './lib/auth';
@@ -16,23 +17,51 @@ import { PLAYER_CLEAR_EVENT } from './lib/logout';
 import { PlayerProvider } from './lib/player';
 import { PreferencesProvider } from './lib/preferences';
 import { RouterProvider, useRouter } from './lib/router';
-import { AccountScreen } from './screens/AccountScreen';
-import { AdminScreen } from './screens/AdminScreen';
-import { AlbumScreen } from './screens/AlbumScreen';
-import { ArtistScreen } from './screens/ArtistScreen';
 import {
   ChangePasswordScreen,
   LoginScreen,
   SetupScreen,
 } from './screens/AuthScreens';
-import { FavoritesScreen } from './screens/FavoritesScreen';
-import { HomeScreen } from './screens/HomeScreen';
-import { LibraryScreen } from './screens/LibraryScreen';
-import { PlaylistScreen } from './screens/PlaylistScreen';
-import { PlaylistsScreen } from './screens/PlaylistsScreen';
-import { QueueScreen } from './screens/QueueScreen';
-import { SearchScreen } from './screens/SearchScreen';
-import { SettingsScreen } from './screens/SettingsScreen';
+
+const HomeScreen = lazy(() =>
+  import('./screens/HomeScreen').then((module) => ({ default: module.HomeScreen })),
+);
+const SearchScreen = lazy(() =>
+  import('./screens/SearchScreen').then((module) => ({ default: module.SearchScreen })),
+);
+const LibraryScreen = lazy(() =>
+  import('./screens/LibraryScreen').then((module) => ({ default: module.LibraryScreen })),
+);
+const FavoritesScreen = lazy(() =>
+  import('./screens/FavoritesScreen').then((module) => ({ default: module.FavoritesScreen })),
+);
+const PlaylistsScreen = lazy(() =>
+  import('./screens/PlaylistsScreen').then((module) => ({ default: module.PlaylistsScreen })),
+);
+const PlaylistScreen = lazy(() =>
+  import('./screens/PlaylistScreen').then((module) => ({ default: module.PlaylistScreen })),
+);
+const QueueScreen = lazy(() =>
+  import('./screens/QueueScreen').then((module) => ({ default: module.QueueScreen })),
+);
+const AccountScreen = lazy(() =>
+  import('./screens/AccountScreen').then((module) => ({ default: module.AccountScreen })),
+);
+const SettingsScreen = lazy(() =>
+  import('./screens/SettingsScreen').then((module) => ({ default: module.SettingsScreen })),
+);
+const AdminScreen = lazy(() =>
+  import('./screens/AdminScreen').then((module) => ({ default: module.AdminScreen })),
+);
+const AlbumScreen = lazy(() =>
+  import('./screens/AlbumScreen').then((module) => ({ default: module.AlbumScreen })),
+);
+const ArtistScreen = lazy(() =>
+  import('./screens/ArtistScreen').then((module) => ({ default: module.ArtistScreen })),
+);
+const CarScreen = lazy(() =>
+  import('./screens/CarScreen').then((module) => ({ default: module.CarScreen })),
+);
 
 function Splash({ label }: { label?: string }) {
   const { t } = useI18n();
@@ -94,7 +123,7 @@ function decodeParam(value: string): string {
   }
 }
 
-function RouteView({ pathname }: { pathname: string }) {
+function RouteContent({ pathname }: { pathname: string }) {
   const { t } = useI18n();
   const { navigate } = useRouter();
   const clean = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
@@ -108,6 +137,7 @@ function RouteView({ pathname }: { pathname: string }) {
   if (clean === '/account') return <AccountScreen />;
   if (clean === '/settings') return <SettingsScreen />;
   if (clean === '/admin') return <AdminScreen />;
+  if (clean === '/car') return <CarScreen />;
 
   const albumMatch = clean.match(/^\/albums\/([^/]+)$/);
   if (albumMatch) return <AlbumScreen key={albumMatch[1]} id={decodeParam(albumMatch[1])} />;
@@ -136,6 +166,15 @@ function RouteView({ pathname }: { pathname: string }) {
         {t('app.backHome')}
       </button>
     </div>
+  );
+}
+
+function RouteView({ pathname }: { pathname: string }) {
+  const { t } = useI18n();
+  return (
+    <Suspense fallback={<LoadingBlock label={t('app.loading')} />}>
+      <RouteContent pathname={pathname} />
+    </Suspense>
   );
 }
 
@@ -199,6 +238,21 @@ function MainShell() {
       </div>
     </div>
   );
+}
+
+function ShellSwitch() {
+  const { t } = useI18n();
+  const { pathname } = useRouter();
+  const clean = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
+  // Le mode voiture est autonome : pas de barre latérale, pas de player bar.
+  if (clean === '/car') {
+    return (
+      <Suspense fallback={<Splash label={t('car.loading')} />}>
+        <CarScreen />
+      </Suspense>
+    );
+  }
+  return <MainShell />;
 }
 
 function SessionGate({ config }: { config: PublicConfig }) {
@@ -273,9 +327,11 @@ function SessionGate({ config }: { config: PublicConfig }) {
   return (
     <AuthContext.Provider value={user}>
       <PreferencesProvider>
-        <PlayerProvider>
-          <MainShell />
-        </PlayerProvider>
+        <ThemeProvider>
+          <PlayerProvider>
+            <ShellSwitch />
+          </PlayerProvider>
+        </ThemeProvider>
       </PreferencesProvider>
     </AuthContext.Provider>
   );

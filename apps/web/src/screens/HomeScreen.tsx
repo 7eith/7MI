@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { ArrowRight, Heart, Library, Play, Search, Sparkles } from 'lucide-react';
+import { ArrowRight, Disc3, Heart, Library, Play, Radio, Search, Sparkles } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { AlbumGrid } from '../components/AlbumCard';
@@ -7,9 +7,11 @@ import { ArtistCard } from '../components/ArtistCard';
 import { EmptyBlock, ErrorBlock, LoadingBlock } from '../components/Feedback';
 import { secondaryButtonClass } from '../components/Form';
 import { TrackList } from '../components/TrackList';
-import { api } from '../lib/api';
+import { api, mediaUrl } from '../lib/api';
+import type { FollowedRelease, Mix } from '../lib/api';
 import { useAuthUser } from '../lib/auth';
 import { useI18n } from '../lib/i18n';
+import { usePlayer } from '../lib/player';
 import { useRouter } from '../lib/router';
 
 function greetingKey(hour: number) {
@@ -41,6 +43,91 @@ function SectionHeader({
   );
 }
 
+function MixCard({ mix, index }: { mix: Mix; index: number }) {
+  const { t } = useI18n();
+  const { playQueue } = usePlayer();
+  const playable = mix.tracks.length > 0;
+  const palettes = [
+    'from-accent/25 via-surface to-surface',
+    'from-cyan/20 via-surface to-surface',
+    'from-[#ffb33c]/20 via-surface to-surface',
+    'from-[#ff6fb5]/20 via-surface to-surface',
+  ];
+  return (
+    <button
+      type="button"
+      disabled={!playable}
+      onClick={() => playable && playQueue(mix.tracks)}
+      className={`group relative min-w-0 overflow-hidden rounded-2xl border border-border bg-surface p-4 text-left transition-colors hover:border-accent/50 disabled:cursor-default disabled:opacity-60 ${palettes[index % palettes.length]} bg-gradient-to-br`}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-bg/50 px-2 py-0.5 font-mono text-[9px] uppercase tracking-[0.14em] text-muted">
+          {mix.kind === 'daily' ? <Disc3 className="size-3" /> : <Sparkles className="size-3" />}
+          {t(`home.mixKind.${mix.kind}` as 'home.mixKind.daily')}
+        </span>
+        <span className="grid size-9 place-items-center rounded-full bg-accent text-black opacity-90 transition-transform group-hover:scale-105">
+          <Play className="ml-0.5 size-4 fill-current" />
+        </span>
+      </div>
+      <p className="mt-8 line-clamp-2 text-base font-semibold tracking-tight text-text" title={mix.title}>
+        {mix.title}
+      </p>
+      <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-muted">{mix.description}</p>
+      <p className="mt-3 font-mono text-[10px] text-faint">
+        {t(
+          mix.tracks.length === 1 ? 'home.mixTrackCount.one' : 'home.mixTrackCount.other',
+          { count: mix.tracks.length },
+        )}
+      </p>
+    </button>
+  );
+}
+
+function FollowedReleaseCard({ release }: { release: FollowedRelease }) {
+  const { t } = useI18n();
+  const { navigate } = useRouter();
+  const content = (
+    <>
+      <span className="grid size-11 shrink-0 place-items-center overflow-hidden rounded-xl border border-border bg-surface-2 text-faint">
+        {release.artwork_url ? (
+          <img src={mediaUrl(release.artwork_url)} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
+        ) : (
+          <Radio className="size-4" />
+        )}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-medium text-text">{release.title}</span>
+        <span className="mt-0.5 block truncate text-xs text-muted">
+          {release.artist_name}
+          {release.year ? ` · ${release.year}` : ''}
+          {release.release_type ? ` · ${release.release_type}` : ''}
+        </span>
+      </span>
+      <span
+        className={`shrink-0 rounded-full border px-2 py-0.5 font-mono text-[9px] uppercase tracking-wider ${
+          release.available
+            ? 'border-success/30 bg-success/10 text-success'
+            : 'border-border bg-surface-2 text-faint'
+        }`}
+      >
+        {release.available ? t('home.releaseAvailable') : t('home.releaseMissing')}
+      </span>
+    </>
+  );
+  if (release.available && release.album_id) {
+    return (
+      <button
+        type="button"
+        onClick={() => navigate(`/albums/${encodeURIComponent(release.album_id ?? '')}`)}
+        className="flex w-full items-center gap-3 rounded-xl border border-border bg-surface/70 p-2.5 text-left transition-colors hover:border-accent/50 hover:bg-surface-2"
+      >
+        {content}
+      </button>
+    );
+  }
+  return <div className="flex items-center gap-3 rounded-xl border border-border bg-surface/70 p-2.5">{content}</div>;
+}
+
 export function HomeScreen() {
   const { locale, t } = useI18n();
   const user = useAuthUser();
@@ -57,6 +144,20 @@ export function HomeScreen() {
     queryKey: ['user', user.id, 'favorites'],
     queryFn: api.favorites,
     staleTime: 30_000,
+  });
+
+  const mixesQuery = useQuery({
+    queryKey: ['user', user.id, 'mixes'],
+    queryFn: api.mixes,
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+
+  const releasesQuery = useQuery({
+    queryKey: ['user', user.id, 'followReleases'],
+    queryFn: () => api.followReleases(false),
+    staleTime: 5 * 60_000,
+    retry: false,
   });
 
   const favorites = favoritesQuery.data;
@@ -123,6 +224,34 @@ export function HomeScreen() {
           </div>
         </div>
       </section>
+
+      {mixesQuery.isLoading ? <LoadingBlock label={t('home.mixesLoading')} /> : null}
+
+      {mixesQuery.data && mixesQuery.data.mixes.length > 0 ? (
+        <section>
+          <SectionHeader eyebrow={t('home.forYou')} title={t('home.mixes')} />
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+            {mixesQuery.data.mixes.slice(0, 10).map((mix, index) => (
+              <MixCard key={mix.id} mix={mix} index={index} />
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {releasesQuery.data && releasesQuery.data.followed_count > 0 ? (
+        <section>
+          <SectionHeader eyebrow={t('home.following')} title={t('home.followedReleases')} />
+          {releasesQuery.data.releases.length > 0 ? (
+            <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+              {releasesQuery.data.releases.slice(0, 12).map((release) => (
+                <FollowedReleaseCard key={release.id} release={release} />
+              ))}
+            </div>
+          ) : (
+            <EmptyBlock title={t('home.noFollowedReleasesTitle')} description={t('home.noFollowedReleasesDescription')} />
+          )}
+        </section>
+      ) : null}
 
       {homeQuery.isLoading ? <LoadingBlock label={t('home.loadingHome')} /> : null}
 

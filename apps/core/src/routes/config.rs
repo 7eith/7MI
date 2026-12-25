@@ -28,6 +28,10 @@ pub struct Features {
     pub media_session: bool,
     pub offline_cache: bool,
     pub tauri_embedded_spa: bool,
+    pub mixes: bool,
+    pub fts_search: bool,
+    pub followed_artists: bool,
+    pub pioneer_theme: bool,
 }
 
 pub async fn get_config(State(state): State<AppState>) -> Result<Json<PublicConfig>, ApiError> {
@@ -37,7 +41,7 @@ pub async fn get_config(State(state): State<AppState>) -> Result<Json<PublicConf
         version: env!("CARGO_PKG_VERSION"),
         api_version: "v1",
         environment: state.config.env.clone(),
-        phase: 2,
+        phase: 3,
         setup_required,
         registration_enabled: state.config.registration_enabled,
         features: Features {
@@ -52,6 +56,10 @@ pub async fn get_config(State(state): State<AppState>) -> Result<Json<PublicConf
             media_session: true,
             offline_cache: true,
             tauri_embedded_spa: true,
+            mixes: true,
+            fts_search: true,
+            followed_artists: true,
+            pioneer_theme: true,
         },
     }))
 }

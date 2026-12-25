@@ -279,6 +279,45 @@ impl SubsonicClient {
             .unwrap_or_default())
     }
 
+    pub async fn get_random_songs(
+        &self,
+        size: u32,
+        genre: Option<&str>,
+    ) -> Result<Vec<Track>, SubsonicError> {
+        let mut params = vec![("size", size.to_string())];
+        if let Some(genre) = genre.map(str::trim).filter(|value| !value.is_empty()) {
+            params.push(("genre", genre.to_string()));
+        }
+        let raw: RandomSongsResponse = self.get("getRandomSongs", &params).await?;
+        Ok(raw
+            .random_songs
+            .and_then(|result| result.song)
+            .unwrap_or_default()
+            .into_iter()
+            .map(Into::into)
+            .collect())
+    }
+
+    pub async fn get_similar_songs2(
+        &self,
+        id: &str,
+        count: u32,
+    ) -> Result<Vec<Track>, SubsonicError> {
+        let raw: SimilarSongs2Response = self
+            .get(
+                "getSimilarSongs2",
+                &[("id", id.to_string()), ("count", count.to_string())],
+            )
+            .await?;
+        Ok(raw
+            .similar_songs2
+            .and_then(|result| result.song)
+            .unwrap_or_default()
+            .into_iter()
+            .map(Into::into)
+            .collect())
+    }
+
     pub async fn get_cover_art(
         &self,
         id: &str,
@@ -479,6 +518,8 @@ pub struct Track {
     pub artwork_url: Option<String>,
     pub play_count: Option<i64>,
     pub replay_gain: Option<ReplayGain>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub music_brainz_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -516,6 +557,8 @@ pub struct Album {
     pub genre: Option<String>,
     pub play_count: Option<i64>,
     pub created: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub music_brainz_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -526,6 +569,8 @@ pub struct Artist {
     pub artwork_url: Option<String>,
     pub image_url: Option<String>,
     pub album_count: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub music_brainz_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -593,6 +638,8 @@ struct RawChild {
     play_count: Option<i64>,
     #[serde(rename = "replayGain", default)]
     replay_gain: Option<RawReplayGain>,
+    #[serde(rename = "musicBrainzId", default, alias = "musicbrainz_id")]
+    music_brainz_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -632,6 +679,8 @@ struct RawAlbum {
     created: Option<String>,
     #[serde(default)]
     song: Option<Vec<RawChild>>,
+    #[serde(rename = "musicBrainzId", default, alias = "musicbrainz_id")]
+    music_brainz_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -647,6 +696,8 @@ struct RawArtist {
     image_url: Option<String>,
     #[serde(default)]
     album: Option<Vec<RawAlbum>>,
+    #[serde(rename = "musicBrainzId", default, alias = "musicbrainz_id")]
+    music_brainz_id: Option<String>,
 }
 
 impl From<RawChild> for Track {
@@ -678,6 +729,7 @@ impl From<RawChild> for Track {
                 track_peak: gain.track_peak,
                 album_peak: gain.album_peak,
             }),
+            music_brainz_id: raw.music_brainz_id,
         }
     }
 }
@@ -698,6 +750,7 @@ impl From<RawAlbum> for Album {
             genre: raw.genre,
             play_count: raw.play_count,
             created: raw.created,
+            music_brainz_id: raw.music_brainz_id,
         }
     }
 }
@@ -712,6 +765,7 @@ impl From<RawArtist> for Artist {
             artwork_url,
             image_url: raw.image_url,
             album_count: raw.album_count,
+            music_brainz_id: raw.music_brainz_id,
         }
     }
 }
@@ -772,6 +826,30 @@ struct RawArtistsIndex {
 struct ArtistsResponse {
     #[serde(default)]
     artists: Option<RawArtistsIndex>,
+}
+
+#[derive(Debug, Deserialize)]
+struct RandomSongsResponse {
+    #[serde(rename = "randomSongs", default)]
+    random_songs: Option<RawRandomSongs>,
+}
+
+#[derive(Debug, Deserialize)]
+struct RawRandomSongs {
+    #[serde(default)]
+    song: Option<Vec<RawChild>>,
+}
+
+#[derive(Debug, Deserialize)]
+struct SimilarSongs2Response {
+    #[serde(rename = "similarSongs2", default)]
+    similar_songs2: Option<RawSimilarSongs2>,
+}
+
+#[derive(Debug, Deserialize)]
+struct RawSimilarSongs2 {
+    #[serde(default)]
+    song: Option<Vec<RawChild>>,
 }
 
 #[derive(Debug, Deserialize)]

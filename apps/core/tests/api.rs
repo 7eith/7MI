@@ -41,7 +41,7 @@ async fn config_exposes_public_metadata_and_setup_required() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["name"], "7MI");
     assert_eq!(body["api_version"], "v1");
-    assert_eq!(body["phase"], 2);
+    assert_eq!(body["phase"], 3);
     assert_eq!(body["setup_required"], true);
     assert_eq!(body["features"]["auth"], "local");
     assert_eq!(body["features"]["multi_user"], true);

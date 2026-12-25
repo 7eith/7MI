@@ -39,6 +39,7 @@ pub struct Config {
     pub navidrome_client_name: String,
     pub lidarr_url: Option<String>,
     pub lidarr_api_key: Option<String>,
+    pub musicbrainz_url: String,
     pub musicbrainz_user_agent: String,
     pub lrclib_url: String,
 }
@@ -110,6 +111,10 @@ impl Config {
         let lidarr_url =
             string_env("LIDARR_URL").map(|value| value.trim_end_matches('/').to_string());
         let lidarr_api_key = string_env("LIDARR_API_KEY");
+        let musicbrainz_url = string_env("MUSICBRAINZ_URL")
+            .unwrap_or_else(|| "https://musicbrainz.org".to_string())
+            .trim_end_matches('/')
+            .to_string();
         let musicbrainz_user_agent = string_env("MUSICBRAINZ_USER_AGENT")
             .unwrap_or_else(|| "7MI/0.1 (contact@example.com)".to_string());
         let lrclib_url =
@@ -135,6 +140,7 @@ impl Config {
             navidrome_client_name,
             lidarr_url,
             lidarr_api_key,
+            musicbrainz_url,
             musicbrainz_user_agent,
             lrclib_url,
         })

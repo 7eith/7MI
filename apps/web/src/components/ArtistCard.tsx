@@ -25,6 +25,7 @@ export function ArtistCard({ artist }: { artist: Artist }) {
             src={image}
             alt=""
             loading="lazy"
+            decoding="async"
             onError={() => setImageFailed(true)}
             className="size-full object-cover"
           />

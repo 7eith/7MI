@@ -86,6 +86,7 @@ const messages = {
   'nav.myAccount': { en: 'My account', fr: 'Mon compte' },
   'nav.settings': { en: 'Settings', fr: 'Réglages' },
   'nav.admin': { en: 'Administration', fr: 'Administration' },
+  'nav.car': { en: 'Car mode', fr: 'Mode voiture' },
   'sidebar.roleMember': { en: 'member', fr: 'membre' },
   'sidebar.logoutConfirm': {
     en: 'Sign out and clear local data for this account?',
@@ -203,8 +204,8 @@ const messages = {
   // Auth screens
   'auth.tagline': { en: 'Personal music', fr: 'Musique personnelle' },
   'auth.phaseOne': {
-    en: 'PHASE 2 · LISTENING QUALITY',
-    fr: 'PHASE 2 · QUALITÉ D’ÉCOUTE',
+    en: 'PHASE 3 · SPOTIFY-LIKE + 2DIN',
+    fr: 'PHASE 3 · SPOTIFY-LIKE + 2DIN',
   },
   'auth.statusInstall': { en: 'INSTALL', fr: 'INSTALL' },
   'auth.statusLocked': { en: 'LOCKED', fr: 'LOCKED' },
@@ -351,7 +352,25 @@ const messages = {
   },
   'home.exploreLibrary': { en: 'Explore the library', fr: 'Explorer la bibliothèque' },
   'home.search': { en: 'Search', fr: 'Rechercher' },
-  'home.phaseMvp': { en: 'Phase 1 · Music MVP', fr: 'Phase 1 · MVP musique' },
+  'home.phaseMvp': { en: 'Phase 3 · Daily mixes', fr: 'Phase 3 · Mixes quotidiens' },
+  'home.forYou': { en: 'Made for you', fr: 'Fait pour vous' },
+  'home.mixes': { en: 'Mixes and daylist', fr: 'Mixes et daylist' },
+  'home.mixesLoading': { en: 'Building your mixes…', fr: 'Préparation de vos mixes…' },
+  'home.mixKind.daily': { en: 'Daily mix', fr: 'Mix quotidien' },
+  'home.mixKind.discover': { en: 'Discover weekly', fr: 'Découvertes' },
+  'home.mixKind.daylist': { en: 'Daylist', fr: 'Daylist' },
+  'home.mixKind.radio': { en: 'Radio', fr: 'Radio' },
+  'home.mixTrackCount.one': { en: '{count} track', fr: '{count} morceau' },
+  'home.mixTrackCount.other': { en: '{count} tracks', fr: '{count} morceaux' },
+  'home.following': { en: 'Following', fr: 'Abonnements' },
+  'home.followedReleases': { en: 'Releases from followed artists', fr: 'Sorties des artistes suivis' },
+  'home.releaseAvailable': { en: 'In library', fr: 'Dans la bibliothèque' },
+  'home.releaseMissing': { en: 'Missing', fr: 'Manquant' },
+  'home.noFollowedReleasesTitle': { en: 'No releases found yet', fr: 'Aucune sortie trouvée' },
+  'home.noFollowedReleasesDescription': {
+    en: 'Follow artists from their page to see their local albums and MusicBrainz releases here.',
+    fr: 'Suivez des artistes depuis leur page pour voir ici leurs albums locaux et leurs sorties MusicBrainz.',
+  },
   'home.favoritesCount.one': { en: '{count} favorite saved', fr: '{count} favori enregistré' },
   'home.favoritesCount.other': { en: '{count} favorites saved', fr: '{count} favoris enregistrés' },
   'home.favoritesLoading': { en: 'Loading favorites…', fr: 'Chargement des favoris…' },
@@ -382,8 +401,13 @@ const messages = {
   'search.eyebrow': { en: 'Search', fr: 'Recherche' },
   'search.title': { en: 'Find a sound', fr: 'Trouver un son' },
   'search.subtitle': {
-    en: 'Local search in Navidrome via search3. Remote albums (MusicBrainz / Lidarr) are coming in Phase 4.',
-    fr: 'Recherche locale dans Navidrome via search3. Les albums distants (MusicBrainz / Lidarr) arriveront en Phase 4.',
+    en: 'FTS5 search with typo tolerance and filters: artist:, album:, year:, format:flac, kind:, is:liked. Remote albums (MusicBrainz / Lidarr) are coming in Phase 4.',
+    fr: 'Recherche FTS5 tolérante aux fautes avec filtres : artist:, album:, year:, format:flac, kind:, is:liked. Les albums distants (MusicBrainz / Lidarr) arriveront en Phase 4.',
+  },
+  'search.filtersHint': { en: 'Filters', fr: 'Filtres' },
+  'search.filtersSyntax': {
+    en: 'Syntax: artist:daft year:1990-2005 format:flac kind:track is:liked',
+    fr: 'Syntaxe : artist:daft year:1990-2005 format:flac kind:track is:liked',
   },
   'search.placeholder': { en: 'Artist, album, track…', fr: 'Artiste, album, morceau…' },
   'search.aria': { en: 'Search term', fr: 'Terme de recherche' },
@@ -514,6 +538,12 @@ const messages = {
   'artist.noAlbumsDescription': {
     en: 'No albums by this artist are referenced in Navidrome.',
     fr: 'Aucun album de cet artiste n’est référencé dans Navidrome.',
+  },
+  'artist.follow': { en: 'Follow', fr: 'Suivre' },
+  'artist.following': { en: 'Following', fr: 'Suivi' },
+  'artist.followError': {
+    en: 'Unable to update follow state.',
+    fr: 'Impossible de modifier l’abonnement.',
   },
 
   // Playlists
@@ -738,6 +768,23 @@ const messages = {
     en: 'Choose the interface language. English is the default; French remains available as a secondary language.',
     fr: 'Choisissez la langue de l’interface. L’anglais est la langue par défaut ; le français reste disponible comme langue secondaire.',
   },
+  'settings.themeHeading': { en: 'Appearance and 2DIN theme', fr: 'Apparence et thème 2DIN' },
+  'settings.themeDescription': {
+    en: 'Switch between the studio interface and the Pioneer-inspired 2DIN theme. Car mode is a full-screen faceplate with large touch controls.',
+    fr: 'Basculez entre l’interface studio et le thème 2DIN inspiré Pioneer. Le mode voiture est une façade plein écran avec de grandes commandes tactiles.',
+  },
+  'settings.openCarMode': { en: 'Open car mode', fr: 'Ouvrir le mode voiture' },
+  'settings.themeStudio': { en: 'Studio', fr: 'Studio' },
+  'settings.themePioneer': { en: 'Pioneer 2DIN', fr: 'Pioneer 2DIN' },
+  'settings.tintLabel': { en: 'Display tint (15 variants)', fr: 'Teinte de l’écran (15 variantes)' },
+  'settings.oelClipLabel': { en: 'OEL clip', fr: 'Clip OEL' },
+  'settings.performanceLabel': { en: 'Performance mode', fr: 'Mode de performance' },
+  'settings.pioneerPulse': { en: 'PULSE', fr: 'PULSE' },
+  'settings.pioneerPulseDetail': { en: 'Spectrum bars', fr: 'Barres de spectre' },
+  'settings.pioneerAnimations': { en: 'OEL animations', fr: 'Animations OEL' },
+  'settings.pioneerAnimationsDetail': { en: 'Allow clip playback', fr: 'Autoriser les clips' },
+  'settings.pioneerDim': { en: 'DIM', fr: 'DIM' },
+  'settings.pioneerDimDetail': { en: 'Dimmer display', fr: 'Baisser la luminosité' },
   'settings.languageLabel': { en: 'Interface language', fr: 'Langue de l’interface' },
   'settings.languageEnglish': { en: 'English', fr: 'Anglais' },
   'settings.languageFrench': { en: 'French', fr: 'Français' },
@@ -974,6 +1021,10 @@ const messages = {
     en: 'Lidarr API key configured',
     fr: 'Clé API Lidarr configurée',
   },
+  'admin.system.config.musicbrainz_url': {
+    en: 'MusicBrainz URL',
+    fr: 'URL MusicBrainz',
+  },
   'admin.system.config.musicbrainz_user_agent': {
     en: 'MusicBrainz User-Agent',
     fr: 'User-Agent MusicBrainz',
@@ -988,6 +1039,19 @@ const messages = {
   'admin.system.scanRequested': {
     en: 'Navidrome library scan requested.',
     fr: 'Scan de la bibliothèque Navidrome demandé.',
+  },
+  'admin.system.searchReindex': { en: 'Reindex search', fr: 'Réindexer la recherche' },
+  'admin.system.searchReindexConfirm': {
+    en: 'Rebuild the local FTS5 search index from Navidrome?',
+    fr: 'Reconstruire l’index de recherche FTS5 local depuis Navidrome ?',
+  },
+  'admin.system.searchIndexed': {
+    en: 'FTS5 index: {count} items',
+    fr: 'Index FTS5 : {count} éléments',
+  },
+  'admin.system.searchReindexed': {
+    en: 'Search index rebuilt: {items} items indexed.',
+    fr: 'Index de recherche reconstruit : {items} éléments indexés.',
   },
   'admin.system.loading': { en: 'Loading system status…', fr: 'Chargement de l’état du système…' },
   'admin.system.overallStatus': { en: 'Overall status:', fr: 'État global :' },
@@ -1044,6 +1108,29 @@ const messages = {
   'admin.subtitle': {
     en: 'Manage accounts, sessions, integration status and the audit log. All routes are protected in Core.',
     fr: 'Gérez les comptes, les sessions, l’état des intégrations et le journal d’audit. Toutes les routes sont protégées côté Core.',
+  },
+
+  // Car mode / 2DIN faceplate
+  'car.loading': { en: 'Loading car mode…', fr: 'Chargement du mode voiture…' },
+  'car.exit': { en: 'Exit car mode', fr: 'Quitter le mode voiture' },
+  'car.modeLabel': { en: 'Car mode', fr: 'Mode voiture' },
+  'car.hint': {
+    en: 'Touch controls · PULSE uses Web Audio · clips load on demand and are cached in IndexedDB',
+    fr: 'Commandes tactiles · PULSE utilise Web Audio · les clips sont chargés à la demande et mis en cache dans IndexedDB',
+  },
+  'car.attHint': {
+    en: 'ATT: instant mute / restore',
+    fr: 'ATT : coupure / rétablissement instantané',
+  },
+  'car.dimHint': { en: 'DIM: dim the display', fr: 'DIM : baisser la luminosité' },
+  'car.pulseHint': {
+    en: 'PULSE: live spectrum bars from Web Audio',
+    fr: 'PULSE : barres de spectre en direct via Web Audio',
+  },
+  'car.clipHint': { en: 'OEL: next clip', fr: 'OEL : clip suivant' },
+  'car.modeHint': {
+    en: 'FULL / ECO performance mode',
+    fr: 'Mode de performance FULL / ECO',
   },
 
   // Formatting

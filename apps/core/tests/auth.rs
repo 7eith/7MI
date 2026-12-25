@@ -415,7 +415,7 @@ async fn admin_user_crud_roles_sessions_and_audit() {
     );
     let (status, _, body) = app.json(req).await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(body["phase"], 1);
+    assert_eq!(body["phase"], 3);
     assert_eq!(body["auth"]["users_count"], 2);
     assert!(body["config"]["navidrome_service_password_configured"].is_boolean());
 

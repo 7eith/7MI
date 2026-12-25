@@ -28,6 +28,7 @@ function TrackCover({ url, title }: { url: string | null; title: string }) {
       src={src}
       alt=""
       loading="lazy"
+      decoding="async"
       onError={() => setFailed(true)}
       title={title}
       className="size-9 shrink-0 rounded-lg border border-border object-cover"
@@ -87,7 +88,7 @@ export function TrackList({
           <div
             key={`${track.id}-${index}`}
             className={cn(
-              'group/row flex items-center gap-2 border-b border-border/70 px-2 py-1.5 last:border-b-0 sm:gap-3 sm:px-3',
+              'group/row cv-row flex items-center gap-2 border-b border-border/70 px-2 py-1.5 last:border-b-0 sm:gap-3 sm:px-3',
               isCurrent && 'bg-accent/[0.06]',
             )}
           >

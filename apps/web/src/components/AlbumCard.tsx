@@ -24,6 +24,7 @@ export function AlbumCard({ album }: { album: Album }) {
             src={artwork}
             alt=""
             loading="lazy"
+            decoding="async"
             onError={() => setImageFailed(true)}
             className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
           />

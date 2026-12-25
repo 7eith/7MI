@@ -1,10 +1,14 @@
-import { Headphones, Languages, Loader2, Save, SlidersHorizontal, Waves } from 'lucide-react';
+import { Car, Headphones, Languages, Loader2, Palette, Save, SlidersHorizontal, Waves } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import { PageHeader } from '../components/Feedback';
 import { Notice, secondaryButtonClass, selectClass } from '../components/Form';
+import { useTheme } from '../features/theme/pioneer/ThemeProvider';
+import { PIONEER_CLIP_IDS, PIONEER_TINTS } from '../features/theme/pioneer/theme';
+import { cn } from '../lib/format';
 import { useI18n } from '../lib/i18n';
 import type { Language } from '../lib/i18n';
+import { useRouter } from '../lib/router';
 import {
   DEFAULT_EQ_BANDS,
   EQ_FREQUENCIES,
@@ -28,6 +32,8 @@ const EQ_PRESETS: Array<{ key: 'flat' | 'bass' | 'vocal'; bands: number[] }> = [
 
 export function SettingsScreen() {
   const { language, setLanguage, t } = useI18n();
+  const { navigate } = useRouter();
+  const { mode: themeMode, settings: pioneer, setMode, updateSettings } = useTheme();
   const { preferences, isLoading, error, setPreference, isSaving, saveError, refetch } =
     usePreferences();
 
@@ -314,6 +320,141 @@ export function SettingsScreen() {
                   </label>
                 );
               })}
+            </div>
+          </section>
+
+          <section className="rounded-2xl border border-border bg-surface p-5 lg:col-span-2">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <Palette className="size-4 text-accent" />
+                  <h2 className="text-base font-semibold tracking-tight text-text">
+                    {t('settings.themeHeading')}
+                  </h2>
+                </div>
+                <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-muted">
+                  {t('settings.themeDescription')}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => navigate('/car')}
+                className={secondaryButtonClass}
+              >
+                <Car className="size-4 text-accent" />
+                {t('settings.openCarMode')}
+              </button>
+            </div>
+
+            <div className="mt-4 flex flex-wrap gap-2">
+              {(['studio', 'pioneer'] as const).map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => setMode(value)}
+                  aria-pressed={themeMode === value}
+                  className={cn(
+                    'min-h-10 rounded-xl border px-3.5 text-sm font-medium transition-colors',
+                    themeMode === value
+                      ? 'border-accent/60 bg-accent/15 text-accent'
+                      : 'border-border bg-bg/60 text-muted hover:border-border-strong hover:text-text',
+                  )}
+                >
+                  {value === 'studio' ? t('settings.themeStudio') : t('settings.themePioneer')}
+                </button>
+              ))}
+            </div>
+
+            <div className="mt-5 grid gap-4 border-t border-border pt-4 md:grid-cols-2">
+              <div>
+                <p className="mb-2 text-xs font-medium text-muted">{t('settings.tintLabel')}</p>
+                <div className="flex flex-wrap gap-2">
+                  {PIONEER_TINTS.map((tint) => (
+                    <button
+                      key={tint.id}
+                      type="button"
+                      title={tint.label}
+                      aria-label={tint.label}
+                      aria-pressed={pioneer.tint === tint.id}
+                      onClick={() => updateSettings({ tint: tint.id })}
+                      className={cn(
+                        'size-8 rounded-full border-2 transition-transform hover:scale-105',
+                        pioneer.tint === tint.id
+                          ? 'border-text ring-2 ring-accent/50'
+                          : 'border-black/50',
+                      )}
+                      style={{ backgroundColor: tint.primary }}
+                    />
+                  ))}
+                </div>
+                <label className="mt-4 block">
+                  <span className="mb-1.5 block text-xs font-medium text-muted">
+                    {t('settings.oelClipLabel')}
+                  </span>
+                  <select
+                    value={pioneer.clip}
+                    onChange={(event) => updateSettings({ clip: event.target.value })}
+                    className={selectClass}
+                  >
+                    {PIONEER_CLIP_IDS.map((clip) => (
+                      <option key={clip} value={clip}>
+                        {clip.replace(/\.lkd$/i, '')}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+
+              <div className="space-y-3">
+                <div>
+                  <p className="mb-2 text-xs font-medium text-muted">{t('settings.performanceLabel')}</p>
+                  <div className="flex flex-wrap gap-2">
+                    {(['FULL', 'ECO'] as const).map((value) => (
+                      <button
+                        key={value}
+                        type="button"
+                        onClick={() => updateSettings({ mode: value })}
+                        aria-pressed={pioneer.mode === value}
+                        className={cn(
+                          'min-h-10 rounded-xl border px-3.5 text-sm font-medium transition-colors',
+                          pioneer.mode === value
+                            ? 'border-accent/60 bg-accent/15 text-accent'
+                            : 'border-border bg-bg/60 text-muted hover:border-border-strong hover:text-text',
+                        )}
+                      >
+                        {value}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="grid gap-2 sm:grid-cols-3">
+                  {(
+                    [
+                      ['pulse', 'settings.pioneerPulse', 'settings.pioneerPulseDetail'],
+                      ['animations', 'settings.pioneerAnimations', 'settings.pioneerAnimationsDetail'],
+                      ['dim', 'settings.pioneerDim', 'settings.pioneerDimDetail'],
+                    ] as const
+                  ).map(([key, label, detail]) => (
+                    <label
+                      key={key}
+                      className="flex items-start justify-between gap-2 rounded-xl border border-border bg-bg/60 p-2.5"
+                    >
+                      <span>
+                        <span className="block text-xs font-medium text-text">{t(label)}</span>
+                        <span className="mt-0.5 block text-[10px] leading-snug text-muted">
+                          {t(detail)}
+                        </span>
+                      </span>
+                      <input
+                        type="checkbox"
+                        checked={pioneer[key]}
+                        onChange={(event) => updateSettings({ [key]: event.target.checked })}
+                        className="mt-0.5 size-4 shrink-0 accent-[var(--color-accent)]"
+                      />
+                    </label>
+                  ))}
+                </div>
+              </div>
             </div>
           </section>
 

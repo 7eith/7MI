@@ -1,0 +1,288 @@
+/* 2DIN Pioneer theme tokens — reimplemented in React/Tailwind from the
+   PioneerVFD reference (MIT, adainstarks/PioneerVFD). No Spotify DOM/CSS imported. */
+
+:root {
+  --pvfd-chrome-hi: #d8dadc;
+  --pvfd-chrome-1: #b6b8bb;
+  --pvfd-chrome-2: #969899;
+  --pvfd-chrome-3: #7a7c80;
+  --pvfd-chrome-4: #5e6064;
+  --pvfd-chrome-5: #3e4044;
+  --pvfd-chrome-edge: #2a2c30;
+  --pvfd-chrome-text: #1a2030;
+
+  --pvfd-lcd-void: #02060c;
+  --pvfd-lcd-deep: #06121e;
+  --pvfd-lcd-rim: #1a2c3c;
+
+  --pvfd-tint: #05c7dc;
+  --pvfd-tint-mid: #06b2c5;
+  --pvfd-tint-glow: #00ffff;
+  --pvfd-tint-rgb: 5, 199, 220;
+
+  --pvfd-text-bright: #effcff;
+  --pvfd-text-main: var(--pvfd-tint);
+  --pvfd-text-muted: rgba(var(--pvfd-tint-rgb), 0.72);
+  --pvfd-text-dim: rgba(var(--pvfd-tint-rgb), 0.5);
+  --pvfd-glow: 0 0 3px rgba(var(--pvfd-tint-rgb), 0.85),
+    0 0 8px rgba(var(--pvfd-tint-rgb), 0.35);
+
+  --pvfd-font-vfd: 'JetBrains Mono Variable', ui-monospace, monospace;
+  --pvfd-font-pixel: 'JetBrains Mono Variable', ui-monospace, monospace;
+  --pvfd-radius: 0.35rem;
+}
+
+:root[data-pvfd-tint='black-on-white'] {
+  --pvfd-lcd-void: #cfd6dd;
+  --pvfd-lcd-deep: #e8edf2;
+  --pvfd-lcd-rim: #9aa5af;
+  --pvfd-text-bright: #05080c;
+}
+
+/* Global theme switch: keeps the same app shell but swaps the palette to the
+   charcoal/chrome 2DIN look from the user's persisted preferences. */
+:root[data-theme='pioneer'] {
+  --color-bg: #070b10;
+  --color-surface: #0d141d;
+  --color-surface-2: #121b26;
+  --color-surface-3: #182331;
+  --color-border: #223141;
+  --color-border-strong: #33475c;
+  --color-text: #e7f3f8;
+  --color-muted: #93a9b8;
+  --color-faint: #64798a;
+  --color-accent: var(--pvfd-tint);
+  --color-accent-soft: rgba(var(--pvfd-tint-rgb), 0.14);
+  --color-cyan: var(--pvfd-tint-mid);
+  --radius-card: 0.5rem;
+}
+
+:root[data-theme='pioneer'][data-pvfd-dim='on'] {
+  filter: brightness(0.82) saturate(0.9);
+}
+
+.pvfd-root {
+  color: var(--pvfd-text-main);
+  font-family: var(--pvfd-font-vfd);
+}
+
+.pvfd-faceplate {
+  position: relative;
+  border-radius: 1rem;
+  padding: clamp(0.6rem, 1.4vw, 1.1rem);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.32) 0%, transparent 16%),
+    linear-gradient(180deg, var(--pvfd-chrome-1) 0%, var(--pvfd-chrome-3) 42%, var(--pvfd-chrome-5) 72%, var(--pvfd-chrome-edge) 100%);
+  border: 1px solid #101318;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.45),
+    0 18px 40px rgba(0, 0, 0, 0.55);
+  color: var(--pvfd-chrome-text);
+}
+
+.pvfd-faceplate::before {
+  content: '';
+  position: absolute;
+  inset: 0.45rem;
+  border-radius: 0.7rem;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  pointer-events: none;
+}
+
+.pvfd-chassis-panel {
+  background: linear-gradient(180deg, var(--pvfd-chrome-2), var(--pvfd-chrome-4));
+  border: 1px solid rgba(0, 0, 0, 0.35);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32);
+}
+
+.pvfd-lcd {
+  background:
+    radial-gradient(120% 130% at 50% 0%, var(--pvfd-lcd-rim) 0%, transparent 55%),
+    linear-gradient(180deg, var(--pvfd-lcd-deep), var(--pvfd-lcd-void));
+  border: 1px solid #04080d;
+  box-shadow:
+    inset 0 0 0 2px rgba(0, 0, 0, 0.55),
+    inset 0 0 22px rgba(var(--pvfd-tint-rgb), 0.12),
+    0 1px 0 rgba(255, 255, 255, 0.28);
+  color: var(--pvfd-text-main);
+  font-family: var(--pvfd-font-vfd);
+  text-shadow: var(--pvfd-glow);
+}
+
+.pvfd-lcd-bright {
+  color: var(--pvfd-text-bright);
+}
+
+.pvfd-scanlines {
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0) 0,
+    rgba(0, 0, 0, 0) 2px,
+    rgba(0, 0, 0, 0.22) 3px,
+    rgba(0, 0, 0, 0.22) 4px
+  );
+  mix-blend-mode: multiply;
+}
+
+.pvfd-glow {
+  box-shadow: 0 0 12px rgba(var(--pvfd-tint-rgb), 0.35);
+}
+
+.pvfd-button {
+  min-height: 3rem;
+  min-width: 3rem;
+  border-radius: 0.55rem;
+  border: 1px solid rgba(0, 0, 0, 0.45);
+  background: linear-gradient(180deg, var(--pvfd-chrome-1), var(--pvfd-chrome-4));
+  color: var(--pvfd-chrome-text);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.35),
+    0 2px 3px rgba(0, 0, 0, 0.35);
+  font-family: var(--pvfd-font-vfd);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  transition: transform 80ms ease, filter 80ms ease;
+  touch-action: manipulation;
+}
+
+.pvfd-button:hover {
+  filter: brightness(1.05);
+}
+
+.pvfd-button:active {
+  transform: translateY(1px);
+  filter: brightness(0.94);
+}
+
+.pvfd-button:focus-visible {
+  outline: 2px solid var(--pvfd-tint);
+  outline-offset: 2px;
+}
+
+.pvfd-button[aria-pressed='true'],
+.pvfd-button-active {
+  background: linear-gradient(180deg, var(--pvfd-chrome-2), var(--pvfd-chrome-4));
+  color: var(--pvfd-tint-glow);
+  box-shadow:
+    inset 0 0 10px rgba(var(--pvfd-tint-rgb), 0.55),
+    0 0 8px rgba(var(--pvfd-tint-rgb), 0.35);
+}
+
+.pvfd-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.pvfd-knob {
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 999px;
+  background:
+    radial-gradient(circle at 38% 30%, var(--pvfd-chrome-hi) 0%, var(--pvfd-chrome-2) 35%, var(--pvfd-chrome-4) 70%, #1b1d21 100%);
+  border: 2px solid #16181c;
+  box-shadow:
+    inset 0 2px 2px rgba(255, 255, 255, 0.35),
+    0 5px 10px rgba(0, 0, 0, 0.45);
+}
+
+.pvfd-led {
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 999px;
+  background: var(--pvfd-tint);
+  box-shadow: 0 0 6px rgba(var(--pvfd-tint-rgb), 0.9);
+}
+
+.pvfd-led-off {
+  background: #3b4652;
+  box-shadow: none;
+}
+
+.pvfd-preset {
+  min-height: 3rem;
+  min-width: 0;
+  border-radius: 0.45rem;
+  border: 1px solid rgba(0, 0, 0, 0.4);
+  background: linear-gradient(180deg, var(--pvfd-chrome-2), var(--pvfd-chrome-4));
+  color: var(--pvfd-chrome-text);
+  font-family: var(--pvfd-font-vfd);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42);
+}
+
+.pvfd-preset[aria-current='true'] {
+  color: var(--pvfd-tint-glow);
+  box-shadow: inset 0 0 8px rgba(var(--pvfd-tint-rgb), 0.45);
+}
+
+.pvfd-range {
+  appearance: none;
+  -webkit-appearance: none;
+  height: 0.55rem;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--pvfd-lcd-void), var(--pvfd-lcd-rim));
+  border: 1px solid rgba(0, 0, 0, 0.5);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+
+.pvfd-range::-webkit-slider-thumb {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 999px;
+  border: 2px solid #111418;
+  background: radial-gradient(circle at 35% 30%, var(--pvfd-chrome-hi), var(--pvfd-chrome-3) 60%, var(--pvfd-chrome-5));
+  box-shadow: 0 0 6px rgba(var(--pvfd-tint-rgb), 0.5);
+}
+
+.pvfd-range::-moz-range-thumb {
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 999px;
+  border: 2px solid #111418;
+  background: radial-gradient(circle at 35% 30%, var(--pvfd-chrome-hi), var(--pvfd-chrome-3) 60%, var(--pvfd-chrome-5));
+  box-shadow: 0 0 6px rgba(var(--pvfd-tint-rgb), 0.5);
+}
+
+.pvfd-marquee {
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.pvfd-marquee > span {
+  display: inline-block;
+  padding-left: 100%;
+  animation: pvfd-marquee 18s linear infinite;
+}
+
+@keyframes pvfd-marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-200%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pvfd-marquee > span {
+    animation: none;
+    padding-left: 0;
+  }
+
+  .pvfd-button {
+    transition: none;
+  }
+}
+
+/* Lightweight rendering hints for long lists (virtualization-friendly). */
+.cv-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 3.5rem;
+}
