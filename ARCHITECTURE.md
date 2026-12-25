@@ -1348,15 +1348,15 @@ services:
 - [x] Favorites, ratings, Core playlists.
 - [x] Installable PWA + clean logout/account switching.
 
-### Phase 2 — Listening quality
+### Phase 2 — Listening quality ✅
 
-- [ ] Gapless dual decks + Web Audio.
-- [ ] ReplayGain, crossfade, EQ.
-- [ ] Navidrome/LRCLIB lyrics.
-- [ ] Core + Navidrome service scrobbling.
-- [ ] Media Session, keyboard, accessibility.
-- [ ] Service worker + artwork/next-track cache.
-- [ ] Tauri V1: embedded SPA, Bearer + keychain, audio CORS.
+- [x] Gapless dual decks + Web Audio.
+- [x] ReplayGain, crossfade, EQ.
+- [x] Navidrome/LRCLIB lyrics.
+- [x] Core + Navidrome service scrobbling.
+- [x] Media Session, keyboard, accessibility.
+- [x] Service worker + artwork/next-track cache.
+- [x] Tauri V1: embedded SPA, Bearer + keychain, audio CORS.
 
 ### Phase 3 — Spotify-like + 2DIN theme
 

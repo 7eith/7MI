@@ -6,28 +6,27 @@ Personal music client (**Navidrome / OpenSubsonic**) — **React PWA + Tauri 2 (
 
 ---
 
-## Status: Phase 1 complete ✅ — Multi-user music MVP + admin
+## Status: Phase 2 complete ✅ — Listening quality
 
-| Item | Status |
+Phase 1 (multi-user MVP + admin) is complete and unchanged; Phase 2 adds the listening experience below.
+
+| Phase 2 item | Status |
 |---|---|
-| First admin bootstrap (`POST /api/setup` with `APP_SETUP_TOKEN`, one-shot) | ✅ |
-| Local auth: Argon2id passwords, opaque sessions (SHA-256 in DB), `sid` HttpOnly cookie (PWA) / Bearer token (allowed Tauri origins) | ✅ |
-| Mandatory password change gate after admin reset (`must_change_password`) | ✅ |
-| Admin user CRUD (create, edit, role, quota, activate/deactivate, soft delete, password reset, session revocation) | ✅ |
-| Admin console `/admin`: Users, Sessions, System, Audit tabs | ✅ |
-| Navidrome service account: verified at boot, Subsonic token AES-256-GCM encrypted in SQLite, reloaded on restart | ✅ |
-| OpenSubsonic proxy: home, albums, artists, genres, `search3`, song detail, stream, cover, lyrics, scrobble, history | ✅ |
-| Streaming proxy with `Range`/206/416 pass-through, cover cache (ETag/304) and 7-day lyrics cache | ✅ |
-| Per-user isolation: favorites, ratings, playlists, preferences, history (`user_id` from session only) | ✅ |
-| React SPA: setup/login/password gate, home, search, library, album/artist pages, favorites, playlists, queue, account, settings | ✅ |
-| Localized UI: English by default, French as a secondary language (selectable on auth screens and in Settings, saved per user) | ✅ |
-| Persistent player bar: queue, play/pause/previous/next, seek, volume, playback quality, scrobble at 50 % / 4 min | ✅ |
-| Clean logout + account switching (session revoked, player queue cleared, TanStack Query cache and browser caches purged) | ✅ |
-| Audit log, rate limiting (10 attempts / 5 min per key), CSRF Origin guard, CSP and security headers | ✅ |
-| Core tests: 24 passing (unit, API, auth, admin, isolation, mock Navidrome proxy) | ✅ |
-| Docker multi-stage image, Caddy reverse proxy with unbuffered `/api/stream` | ✅ |
+| Dual `<audio>` decks + Web Audio graph (preload next track, gapless handoff, crossfade 0–12 s) | ✅ |
+| ReplayGain (track/album gain + peak limiting) read from OpenSubsonic metadata through gain nodes | ✅ |
+| 10-band Web Audio equalizer (32 Hz–16 kHz, presets, saved per user in preferences) | ✅ |
+| Lyrics: OpenSubsonic `getLyricsBySongId` + LRCLIB fallback, LRC parser (line & word timings), disk cache with negative caching, rate limit | ✅ |
+| Lyrics panel in the player: synced auto-scroll, click-to-seek, synced/unsynced/source badges | ✅ |
+| Scrobbling: Core play history recorded first, Navidrome `scrobble` best-effort, `submission=false` now-playing notice | ✅ |
+| Media Session API (metadata, playback/position state, play/pause/prev/next/seek/stop actions) | ✅ |
+| Keyboard shortcuts: Space play/pause, ←/→ seek ±5 s (ignored while typing or on controls), `prefers-reduced-motion` respected | ✅ |
+| Service worker runtime caches: artwork (CacheFirst), lyrics (StaleWhileRevalidate), audio preload cache with Range support (next 3 tracks) | ✅ |
+| Tauri 2 Option B scaffold (`apps/desktop`): embedded SPA, Bearer token in OS keychain via Rust commands, cross-origin audio CORS/CSP | ✅ (scaffold; requires a WebKitGTK/Tauri toolchain to build) |
+| Core tests: 31 passing (unit LRC parser, LRCLIB fallback + cache, scrobble without Navidrome, Phase 1 suites) | ✅ |
 
-Next step: **Phase 2** — listening quality (gapless dual decks, ReplayGain, crossfade/EQ, lyrics, Media Session, service worker caching, Tauri v1).
+Next step: **Phase 3** — Spotify-like features + 2DIN Pioneer theme (history/mixes, FTS5 search, followed-artist releases, PioneerVFD tokens/faceplate, carozerra `.lkd` animations, performance budget).
+
+---
 
 ---
 
@@ -182,7 +181,9 @@ moon run infra:down
 - **Favorites** — tracks, albums and artists with filters and "play tracks".
 - **Playlists** — create, edit name/description, delete, play/shuffle, add/remove tracks, reorder (up/down), add-to-playlist popover from any track row or player bar.
 - **Queue** — jump to track, remove from queue, clear queue.
-- **Player bar** — persistent bottom bar (desktop + mobile), play/pause, previous/next, seek, volume, current track link, favorite/add-to-playlist. Scrobbles at `min(duration × 0.5, 240 s)` when enabled in preferences.
+- **Player** — persistent bottom bar (desktop + mobile), play/pause, previous/next, seek, volume, current track link, favorite/add-to-playlist, lyrics button. Dual decks with gapless handoff/crossfade, ReplayGain, 10-band EQ, Media Session, keyboard shortcuts and scrobbling (`now playing` + `min(duration × 0.5, 240 s)`).
+- **Lyrics** — modal panel with synced auto-scroll, click-to-seek, unsynced fallback, source badge (Navidrome/LRCLIB), cached by the service worker.
+- **PWA offline** — service worker caches app shell, artwork (500 entries / 30 days), lyrics (200 / 7 days) and preloads the next 3 tracks into a Range-aware audio cache (12 / 24 h); logout purges user caches while keeping the app-shell precache.
 - **Account** — profile, role, last login, recent listening history, change password, logout.
 - **Settings** — playback quality (`original`, `320`, `192`, `128` kbps) and automatic scrobbling, stored per user in `user_preferences`.
 - **Admin** (role `admin` only, server-enforced via `AdminUser`) — Users (search/filter, create with generated password, edit, reset password, revoke sessions, activate/deactivate, soft delete), Sessions, System (health checks, stats, cache clear, Navidrome scan, read-only masked config), Audit log with pagination.
@@ -233,19 +234,24 @@ moon run infra:down
 │       ├── public/            # favicon + PWA icons 192/512
 │       ├── src/
 │       │   ├── App.tsx        # config → setup/login/password gate → shell + routes
-│       │   ├── components/    # Sidebar, Topbar, PlayerBar, TrackList, Album/ArtistCard, Modal, Form, Feedback…
+│       │   ├── components/    # Sidebar, Topbar, PlayerBar, LyricsPanel, TrackList, Album/ArtistCard, Modal, Form, Feedback…
 │       │   ├── lib/
 │       │   │   ├── api.ts         # typed API client
 │       │   │   ├── router.tsx     # lightweight history router
 │       │   │   ├── auth.tsx       # AuthContext / useAuthUser
 │       │   │   ├── cache.ts       # clearUserCache (account switching)
 │       │   │   ├── logout.ts      # session revocation + local purge
-│       │   │   ├── player.tsx     # single <audio> player context + scrobble
+│       │   │   ├── player.tsx     # dual-deck Web Audio player, ReplayGain/EQ, Media Session, scrobble
+│       │   │   ├── native.ts      # Tauri OS-keychain token adapter (web no-op)
 │       │   │   ├── preferences.tsx
 │       │   │   └── format.ts
 │       │   ├── screens/       # Auth, Home, Search, Library, Album, Artist, Favorites, Playlists, Playlist, Queue, Account, Settings, Admin
 │       │   └── index.css      # Tailwind v4 tokens + base
 │       └── vite.config.ts     # React, Tailwind, VitePWA, /api proxy
+├── apps/desktop/              # Tauri 2 Option B shell (not in Cargo/pnpm workspace)
+│   ├── package.json
+│   ├── README.md
+│   └── src-tauri/             # tauri.conf.json, capabilities, Rust keychain commands
 ├── docker/                    # Dockerfile, compose.yaml, Caddyfile, moon.yml
 ├── ARCHITECTURE.md
 └── README.md
@@ -262,7 +268,7 @@ All JSON uses `snake_case`. Errors use `{ "error": { "code": "...", "message": "
 | Method | Path | Description |
 |---|---|---|
 | GET | `/api/health` | DB check + Navidrome ping + Lidarr configured status, uptime, version |
-| GET | `/api/config` | Public config: version, phase, `setup_required`, `registration_enabled`, features |
+| GET | `/api/config` | Public config: version, `phase: 2`, `setup_required`, `registration_enabled`, capability flags (lyrics, gapless, equalizer, media_session, offline_cache, tauri_embedded_spa) |
 | POST | `/api/setup` | Create first admin `{setup_token, username, password, display_name?}` (only when `users` is empty) |
 | POST | `/api/auth/login` | `{username, password}` → `{user, expires_at, token?}` (`token` only for allowed Tauri origins) + `Set-Cookie: sid=…` for PWA |
 | POST | `/api/auth/logout` | Revoke current session and clear cookie |
@@ -283,8 +289,8 @@ All JSON uses `snake_case`. Errors use `{ "error": { "code": "...", "message": "
 | GET | `/api/genres` | `{genres}` |
 | GET | `/api/stream/{id}?format=&maxBitRate=` | Audio stream proxy, forwards `Range` and returns 200/206/416 + range headers, `Cache-Control: private, no-store` |
 | GET | `/api/cover/{id}?size=` | Cached artwork (`32..1200`), `ETag` + `304`, `Cache-Control: public, max-age=31536000, immutable` |
-| GET | `/api/lyrics/{id}` | LRCLIB/OpenSubsonic lyrics with 7-day disk cache |
-| POST | `/api/scrobble` | `{track_id, album_id?, artist_id?, position_seconds?, submission?}` → records play + notifies Navidrome |
+| GET | `/api/lyrics/{id}` | `{lyrics: {source, synced, lines: [{start, end, text, words?}], plain}}` — OpenSubsonic first, LRCLIB fallback, 7-day positive / 1-day negative disk cache |
+| POST | `/api/scrobble` | `{track_id, album_id?, artist_id?, position_seconds?, submission?, completed?}` → records play in Core history first, then notifies Navidrome best-effort (`submission=false` for now playing) |
 | GET | `/api/history?limit=` | Current user's play history |
 
 ### User data (isolated by `user_id` from session)
@@ -363,12 +369,13 @@ See [`.env.example`](./.env.example). Key variables:
 
 ---
 
-## Known limitations (Phase 1)
+## Known limitations (Phase 2)
 
 - No public signup (`APP_REGISTRATION_ENABLED` is exposed but there is no registration route yet).
-- Remote search / Lidarr requests are Phase 4 (`/api/search` returns `remote: []`); lyrics are exposed by the Core (`/api/lyrics/{id}`) but not yet displayed in the PWA player.
+- Remote search / Lidarr requests are Phase 4 (`/api/search` returns `remote: []`).
+- The Tauri scaffold (`apps/desktop`) is provided but was not compiled in the original WSL environment (no WebKitGTK / Tauri toolchain). Native MPRIS/global shortcuts/tray and full offline library downloads are Phase 5.
+- In `tauri dev` the provisional Vite origin (`http://localhost:5173`) is not a Tauri origin, so the Core returns a cookie; build the SPA with `VITE_API_BASE_URL` for the full Bearer/keychain flow under `tauri://localhost`.
+- Crossfade is a linear gain ramp between decks (no beat matching); ReplayGain relies on `replayGain` tags exposed by Navidrome/OpenSubsonic and falls back to unity gain when absent.
+- Offline next-track audio caching stores full streams fetched by the service worker (limited to 12 entries / 24 h); explicit per-track downloads to OPFS/native filesystem are Phase 5.
 - Playlist reorder is done via full ordered `track_ids` replacement; duplicates and unavailable tracks are handled conservatively.
-- Lyrics/artwork cache lives on disk; offline PWA caching of artwork/next track is Phase 2.
-- Tauri shell, Bearer keychain storage and Media Session integration are Phase 2 (Bearer issuance for allowed Tauri origins is already implemented and tested).
 - Docker image build not exercised in the original WSL environment (Docker Desktop disabled).
-- The service-worker precache covers the app shell; stream requests are never cached by the service worker.

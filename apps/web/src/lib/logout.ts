@@ -16,7 +16,13 @@ async function purgeLocalCaches() {
   if ('caches' in window) {
     try {
       const keys = await window.caches.keys();
-      await Promise.all(keys.map((key) => window.caches.delete(key)));
+      // Conserve le precache de la coque applicative (Workbox) mais purge
+      // toutes les données utilisateur (pochettes, paroles, audio préchargé).
+      await Promise.all(
+        keys
+          .filter((key) => !key.startsWith('workbox-precache'))
+          .map((key) => window.caches.delete(key)),
+      );
     } catch {
       // Cache Storage indisponible : ignorer.
     }

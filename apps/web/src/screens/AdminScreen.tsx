@@ -430,7 +430,7 @@ function EditUserModal({
             checked={active}
             disabled={isSelf}
             onChange={(event) => setActive(event.target.checked)}
-            className="mt-0.5 size-4 shrink-0 accent-[#ffb020] disabled:opacity-40"
+            className="mt-0.5 size-4 shrink-0 accent-[#c4a7ff] disabled:opacity-40"
           />
         </label>
         <FormError error={updateMutation.error} />

@@ -19,6 +19,8 @@ pub struct AppState {
     /// Identifiants du compte de service Navidrome (jeton chiffré en base, déchiffré en mémoire).
     pub navidrome: Arc<RwLock<Option<NavidromeCredentials>>>,
     pub login_limiter: Arc<Mutex<RateLimiter>>,
+    /// Limiteur global des appels LRCLIB (paroles).
+    pub lrclib_limiter: Arc<Mutex<RateLimiter>>,
 }
 
 impl AppState {
@@ -36,6 +38,7 @@ impl AppState {
             started_at: Instant::now(),
             navidrome: Arc::new(RwLock::new(None)),
             login_limiter: Arc::new(Mutex::new(RateLimiter::new(Duration::from_secs(300), 10))),
+            lrclib_limiter: Arc::new(Mutex::new(RateLimiter::new(Duration::from_secs(60), 30))),
         }
     }
 }

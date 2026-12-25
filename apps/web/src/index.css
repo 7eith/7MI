@@ -13,8 +13,8 @@
   --color-text: #f3f5f7;
   --color-muted: #8b95a3;
   --color-faint: #5d6775;
-  --color-accent: #ffb020;
-  --color-accent-soft: #3a2a0c;
+  --color-accent: #c4a7ff;
+  --color-accent-soft: #2a2140;
   --color-cyan: #45d6c9;
   --color-success: #4ade80;
   --color-danger: #f87171;
@@ -46,7 +46,7 @@
 
   ::selection {
     background: var(--color-accent);
-    color: #1a1203;
+    color: #171126;
   }
 
   button,

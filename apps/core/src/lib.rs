@@ -5,6 +5,7 @@ pub mod crypto;
 pub mod db;
 pub mod error;
 pub mod integrations;
+pub mod lyrics;
 pub mod rate_limit;
 pub mod routes;
 pub mod state;

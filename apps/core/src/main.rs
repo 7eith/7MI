@@ -21,7 +21,7 @@ async fn main() -> anyhow::Result<()> {
     let app = build_app(state);
 
     let listener = TcpListener::bind(addr).await?;
-    tracing::info!(%addr, %env, "7MI Core écoute (Phase 1)");
+    tracing::info!(%addr, %env, "7MI Core écoute (Phase 2)");
 
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal())

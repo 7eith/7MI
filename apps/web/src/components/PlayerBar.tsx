@@ -1,4 +1,5 @@
 import {
+  Captions,
   Disc3,
   ListMusic,
   Pause,
@@ -17,6 +18,7 @@ import { usePlayer } from '../lib/player';
 import { useRouter } from '../lib/router';
 import { AddToPlaylistButton } from './AddToPlaylistButton';
 import { FavoriteButton } from './FavoriteButton';
+import { LyricsPanel } from './LyricsPanel';
 
 function NowPlayingCover({ url }: { url: string | null }) {
   const [failed, setFailed] = useState(false);
@@ -56,6 +58,7 @@ export function PlayerBar() {
   } = usePlayer();
   const { navigate } = useRouter();
   const [mobileSeeking, setMobileSeeking] = useState<number | null>(null);
+  const [lyricsOpen, setLyricsOpen] = useState(false);
 
   const totalDuration = duration > 0 ? duration : (currentTrack?.duration ?? 0);
   const displayedTime = mobileSeeking ?? currentTime;
@@ -137,6 +140,15 @@ export function PlayerBar() {
             </button>
             <button
               type="button"
+              onClick={() => setLyricsOpen(true)}
+              aria-label={t('player.lyrics')}
+              title={t('player.lyrics')}
+              className="grid size-9 place-items-center rounded-lg text-muted hover:text-text"
+            >
+              <Captions className="size-4" />
+            </button>
+            <button
+              type="button"
               onClick={() => navigate('/queue')}
               aria-label={t('player.queueAria', { count: queue.length })}
               className="relative grid size-9 place-items-center rounded-lg text-muted hover:text-text"
@@ -209,6 +221,15 @@ export function PlayerBar() {
 
           {/* Actions desktop */}
           <div className="hidden shrink-0 items-center justify-end gap-1 md:flex md:w-64 lg:w-72">
+            <button
+              type="button"
+              onClick={() => setLyricsOpen(true)}
+              aria-label={t('player.lyrics')}
+              title={t('player.lyrics')}
+              className="grid size-8 place-items-center rounded-lg text-muted transition-colors hover:bg-surface-3 hover:text-text"
+            >
+              <Captions className="size-4" />
+            </button>
             <FavoriteButton kind="track" id={currentTrack.id} />
             <AddToPlaylistButton trackId={currentTrack.id} />
             <button
@@ -282,6 +303,7 @@ export function PlayerBar() {
           </span>
         </div>
       </div>
+      <LyricsPanel open={lyricsOpen} onClose={() => setLyricsOpen(false)} />
     </footer>
   );
 }

@@ -1,3 +1,9 @@
+import {
+  clearSessionToken,
+  loadSessionToken,
+  saveSessionToken,
+} from './native';
+
 export interface HealthChecks {
   database: string;
   navidrome: string;
@@ -27,6 +33,12 @@ export interface PublicConfig {
     pwa: boolean;
     tauri: boolean;
     library_backend: string;
+    lyrics?: boolean;
+    gapless?: boolean;
+    equalizer?: boolean;
+    media_session?: boolean;
+    offline_cache?: boolean;
+    tauri_embedded_spa?: boolean;
   };
 }
 
@@ -41,6 +53,13 @@ export interface User {
   created_at: number;
   updated_at: number;
   last_login_at: number | null;
+}
+
+export interface ReplayGain {
+  track_gain: number | null;
+  album_gain: number | null;
+  track_peak: number | null;
+  album_peak: number | null;
 }
 
 export interface Track {
@@ -63,6 +82,27 @@ export interface Track {
   cover_art: string | null;
   artwork_url: string | null;
   play_count: number | null;
+  replay_gain?: ReplayGain | null;
+}
+
+export interface LyricWord {
+  start: number;
+  end: number;
+  text: string;
+}
+
+export interface LyricLine {
+  start: number | null;
+  end: number | null;
+  text: string;
+  words?: LyricWord[] | null;
+}
+
+export interface LyricsPayload {
+  source: 'navidrome' | 'lrclib' | 'none' | string;
+  synced: boolean;
+  lines: LyricLine[];
+  plain: string | null;
 }
 
 export interface Album {
@@ -248,6 +288,32 @@ export function setBearerToken(token: string | null) {
   bearerToken = token;
 }
 
+/** Recharge le jeton Bearer depuis le trousseau OS (Tauri) au démarrage. */
+export async function restoreBearerToken(): Promise<string | null> {
+  if (!bearerToken) {
+    const stored = await loadSessionToken();
+    if (stored) bearerToken = stored;
+  }
+  return bearerToken;
+}
+
+export async function clearStoredSession(): Promise<void> {
+  bearerToken = null;
+  await clearSessionToken();
+}
+
+/**
+ * Précharge un flux audio dans le Cache Storage du service worker (PWA).
+ * Sans effet en Tauri (pas de service worker) ni si la mise en cache échoue.
+ */
+export function prefetchMedia(path: string): void {
+  const headers: Record<string, string> = {};
+  if (bearerToken) headers.Authorization = `Bearer ${bearerToken}`;
+  void fetch(`${API_BASE}${path}`, { credentials: 'include', headers }).catch(() => {
+    // Préchargement best-effort.
+  });
+}
+
 export function mediaUrl(url: string | null | undefined): string | undefined {
   if (!url) return undefined;
   if (/^https?:\/\//i.test(url)) return url;
@@ -370,6 +436,7 @@ export const api = {
     });
     if (response.token) {
       setBearerToken(response.token);
+      await saveSessionToken(response.token);
     }
     return response;
   },
@@ -378,7 +445,7 @@ export const api = {
     try {
       await request<{ ok: boolean }>('/api/auth/logout', { method: 'POST' });
     } finally {
-      setBearerToken(null);
+      await clearStoredSession();
     }
   },
 
@@ -409,9 +476,12 @@ export const api = {
     artist_id?: string;
     position_seconds?: number;
     submission?: boolean;
+    completed?: boolean;
   }) => request<{ ok: boolean; play_id: number | null }>('/api/scrobble', { method: 'POST', body: payload }),
   history: (limit = 30) =>
     request<{ history: HistoryEntry[] }>(`/api/history${qs({ limit })}`),
+  lyrics: (id: string) =>
+    request<{ lyrics: LyricsPayload }>(`/api/lyrics/${encodeURIComponent(id)}`),
 
   favorites: () => request<FavoritesResponse>('/api/favorites'),
   toggleFavorite: (kind: string, id: string, favorite?: boolean) =>

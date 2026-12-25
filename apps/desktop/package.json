@@ -1,0 +1,14 @@
+{
+  "name": "@7mi/desktop",
+  "private": true,
+  "version": "0.2.0",
+  "description": "7MI Tauri 2 desktop shell (embedded SPA)",
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.0.0"
+  }
+}

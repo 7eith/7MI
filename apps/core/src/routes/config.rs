@@ -22,6 +22,12 @@ pub struct Features {
     pub pwa: bool,
     pub tauri: bool,
     pub library_backend: &'static str,
+    pub lyrics: bool,
+    pub gapless: bool,
+    pub equalizer: bool,
+    pub media_session: bool,
+    pub offline_cache: bool,
+    pub tauri_embedded_spa: bool,
 }
 
 pub async fn get_config(State(state): State<AppState>) -> Result<Json<PublicConfig>, ApiError> {
@@ -31,7 +37,7 @@ pub async fn get_config(State(state): State<AppState>) -> Result<Json<PublicConf
         version: env!("CARGO_PKG_VERSION"),
         api_version: "v1",
         environment: state.config.env.clone(),
-        phase: 1,
+        phase: 2,
         setup_required,
         registration_enabled: state.config.registration_enabled,
         features: Features {
@@ -40,6 +46,12 @@ pub async fn get_config(State(state): State<AppState>) -> Result<Json<PublicConf
             pwa: true,
             tauri: true,
             library_backend: "navidrome_service_account",
+            lyrics: true,
+            gapless: true,
+            equalizer: true,
+            media_session: true,
+            offline_cache: true,
+            tauri_embedded_spa: true,
         },
     }))
 }

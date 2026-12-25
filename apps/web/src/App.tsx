@@ -7,7 +7,7 @@ import { ErrorBlock } from './components/Feedback';
 import { PlayerBar } from './components/PlayerBar';
 import { Sidebar } from './components/Sidebar';
 import { Topbar } from './components/Topbar';
-import { api } from './lib/api';
+import { api, clearStoredSession, restoreBearerToken } from './lib/api';
 import type { PublicConfig, User } from './lib/api';
 import { AuthContext } from './lib/auth';
 import { clearUserCache } from './lib/cache';
@@ -75,7 +75,7 @@ function FatalScreen({
           <button
             type="button"
             onClick={onRetry}
-            className="mt-5 inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-black transition-colors hover:bg-[#ffc04a]"
+            className="mt-5 inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-black transition-colors hover:bg-[#d6c2ff]"
           >
             <RefreshCw className="size-4" />
             {t('common.retry')}
@@ -131,7 +131,7 @@ function RouteView({ pathname }: { pathname: string }) {
       <button
         type="button"
         onClick={() => navigate('/')}
-        className="mt-5 rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-black transition-colors hover:bg-[#ffc04a]"
+        className="mt-5 rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-black transition-colors hover:bg-[#d6c2ff]"
       >
         {t('app.backHome')}
       </button>
@@ -192,10 +192,6 @@ function MainShell() {
           <div className="mx-auto w-full max-w-[1500px] px-4 py-6 pb-10 md:px-8 md:py-8">
             <RouteView pathname={pathname} />
 
-            <footer className="mt-10 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-5 text-[11px] text-faint">
-              <span>{t('app.footer')}</span>
-              <span className="font-mono">ARCHITECTURE.md · moonrepo</span>
-            </footer>
           </div>
         </main>
 
@@ -213,6 +209,7 @@ function SessionGate({ config }: { config: PublicConfig }) {
     queryKey: ['auth', 'me'],
     queryFn: async () => {
       try {
+        await restoreBearerToken();
         return await api.me();
       } catch (error) {
         if (error instanceof Error && 'status' in error && (error as { status?: number }).status === 401) {
@@ -229,6 +226,7 @@ function SessionGate({ config }: { config: PublicConfig }) {
     const onUnauthorized = () => {
       clearUserCache(queryClient);
       window.dispatchEvent(new CustomEvent(PLAYER_CLEAR_EVENT));
+      void clearStoredSession();
       queryClient.setQueryData(['auth', 'me'], null);
     };
     window.addEventListener('7mi:unauthorized', onUnauthorized);

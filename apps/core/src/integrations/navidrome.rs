@@ -250,6 +250,17 @@ impl SubsonicClient {
             .ok_or_else(|| SubsonicError::Decode("track missing from response".to_string()))
     }
 
+    /// Métadonnées minimales d'un morceau pour la recherche de paroles (LRCLIB).
+    pub async fn get_song_meta(&self, id: &str) -> Result<NavidromeTrackMeta, SubsonicError> {
+        let track = self.get_song(id).await?;
+        Ok(NavidromeTrackMeta {
+            title: track.title,
+            artist: track.artist.unwrap_or_default(),
+            album: track.album,
+            duration: track.duration,
+        })
+    }
+
     pub async fn get_genres(&self) -> Result<Vec<Genre>, SubsonicError> {
         let raw: GenresResponse = self.get("getGenres", &[]).await?;
         Ok(raw
@@ -467,6 +478,28 @@ pub struct Track {
     pub cover_art: Option<String>,
     pub artwork_url: Option<String>,
     pub play_count: Option<i64>,
+    pub replay_gain: Option<ReplayGain>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ReplayGain {
+    #[serde(rename = "track_gain")]
+    pub track_gain: Option<f64>,
+    #[serde(rename = "album_gain")]
+    pub album_gain: Option<f64>,
+    #[serde(rename = "track_peak")]
+    pub track_peak: Option<f64>,
+    #[serde(rename = "album_peak")]
+    pub album_peak: Option<f64>,
+}
+
+/// Métadonnées transmises au fournisseur de paroles de repli.
+#[derive(Debug, Clone)]
+pub struct NavidromeTrackMeta {
+    pub title: String,
+    pub artist: String,
+    pub album: Option<String>,
+    pub duration: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -558,6 +591,20 @@ struct RawChild {
     cover_art: Option<String>,
     #[serde(rename = "playCount", default)]
     play_count: Option<i64>,
+    #[serde(rename = "replayGain", default)]
+    replay_gain: Option<RawReplayGain>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct RawReplayGain {
+    #[serde(rename = "trackGain", default)]
+    track_gain: Option<f64>,
+    #[serde(rename = "albumGain", default)]
+    album_gain: Option<f64>,
+    #[serde(rename = "trackPeak", default)]
+    track_peak: Option<f64>,
+    #[serde(rename = "albumPeak", default)]
+    album_peak: Option<f64>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -625,6 +672,12 @@ impl From<RawChild> for Track {
             cover_art: raw.cover_art,
             artwork_url,
             play_count: raw.play_count,
+            replay_gain: raw.replay_gain.map(|gain| ReplayGain {
+                track_gain: gain.track_gain,
+                album_gain: gain.album_gain,
+                track_peak: gain.track_peak,
+                album_peak: gain.album_peak,
+            }),
         }
     }
 }

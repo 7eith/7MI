@@ -71,10 +71,6 @@ const messages = {
   'app.backHome': { en: 'Back to home', fr: 'Retour à l’accueil' },
   'app.navigation': { en: 'Navigation', fr: 'Navigation' },
   'app.closeNavigation': { en: 'Close navigation', fr: 'Fermer la navigation' },
-  'app.footer': {
-    en: '7MI · Phase 1 · Authentication and music',
-    fr: '7MI · Phase 1 · Authentification et musique',
-  },
 
   // Sidebar
   'sidebar.tagline': { en: 'Personal music', fr: 'Musique personnelle' },
@@ -185,12 +181,30 @@ const messages = {
   'player.volume': { en: 'Volume', fr: 'Volume' },
   'player.queueAria': { en: 'Queue ({count})', fr: 'File d’attente ({count})' },
   'player.queue': { en: 'Queue', fr: 'File d’attente' },
+  'player.lyrics': { en: 'Lyrics', fr: 'Paroles' },
+
+  // Lyrics
+  'lyrics.title': { en: 'Lyrics', fr: 'Paroles' },
+  'lyrics.loading': { en: 'Loading lyrics…', fr: 'Chargement des paroles…' },
+  'lyrics.emptyTitle': { en: 'No lyrics available', fr: 'Aucune parole disponible' },
+  'lyrics.emptyText': {
+    en: 'Navidrome and LRCLIB did not return lyrics for this track.',
+    fr: 'Navidrome et LRCLIB n’ont renvoyé aucune parole pour ce morceau.',
+  },
+  'lyrics.synced': { en: 'Synced', fr: 'Synchronisées' },
+  'lyrics.unsynced': { en: 'Unsynced', fr: 'Non synchronisées' },
+  'lyrics.seekToLine': { en: 'Jump to this line', fr: 'Aller à cette ligne' },
+  'lyrics.playingHint': {
+    en: 'Lyrics scroll automatically; click a line to seek.',
+    fr: 'Les paroles défilent automatiquement ; cliquez sur une ligne pour vous y rendre.',
+  },
+  'lyrics.pausedHint': { en: 'Playback paused.', fr: 'Lecture en pause.' },
 
   // Auth screens
   'auth.tagline': { en: 'Personal music', fr: 'Musique personnelle' },
   'auth.phaseOne': {
-    en: 'PHASE 1 · MULTI-USER MUSIC',
-    fr: 'PHASE 1 · MUSIQUE MULTI-UTILISATEURS',
+    en: 'PHASE 2 · LISTENING QUALITY',
+    fr: 'PHASE 2 · QUALITÉ D’ÉCOUTE',
   },
   'auth.statusInstall': { en: 'INSTALL', fr: 'INSTALL' },
   'auth.statusLocked': { en: 'LOCKED', fr: 'LOCKED' },
@@ -679,6 +693,45 @@ const messages = {
   'settings.autoScrobbleDetail': {
     en: 'Record listens in my history.',
     fr: 'Enregistrer les écoutes dans mon historique.',
+  },
+  'settings.enhancementsHeading': { en: 'Listening experience', fr: 'Expérience d’écoute' },
+  'settings.enhancementsDescription': {
+    en: 'Gapless dual-deck playback runs through Web Audio. Crossfade blends the end of a track into the next; ReplayGain normalizes loudness from track metadata when available.',
+    fr: 'La lecture gapless sur double deck passe par Web Audio. Le fondu enchaîné mixe la fin d’un morceau avec le suivant ; ReplayGain normalise le volume à partir des métadonnées du morceau quand elles sont disponibles.',
+  },
+  'settings.crossfade': { en: 'Crossfade', fr: 'Fondu enchaîné' },
+  'settings.crossfadeHint': {
+    en: '0 s keeps the automatic gapless handoff (about 0.12 s overlap). Higher values start the next track earlier and fade between decks.',
+    fr: '0 s conserve la transition gapless automatique (environ 0,12 s de recouvrement). Une valeur plus élevée lance le morceau suivant plus tôt et fond les deux decks l’un dans l’autre.',
+  },
+  'settings.replayGain': { en: 'ReplayGain', fr: 'ReplayGain' },
+  'settings.replayGainHint': {
+    en: 'Applies the track or album gain through a Web Audio gain node and avoids clipping using the declared peak.',
+    fr: 'Applique le gain morceau ou album via un nœud de gain Web Audio et évite l’écrêtage grâce au pic déclaré.',
+  },
+  'settings.replayGain.off': { en: 'Off (original loudness)', fr: 'Désactivé (volume d’origine)' },
+  'settings.replayGain.track': { en: 'Per-track gain', fr: 'Gain par morceau' },
+  'settings.replayGain.album': { en: 'Per-album gain', fr: 'Gain par album' },
+  'settings.eqHeading': { en: '10-band equalizer', fr: 'Égaliseur 10 bandes' },
+  'settings.eqDescription': {
+    en: 'Peaking filters from 32 Hz to 16 kHz connected in a Web Audio chain before the master volume. Bands are saved to your account.',
+    fr: 'Filtres peaking de 32 Hz à 16 kHz chaînés en Web Audio avant le volume maître. Les bandes sont enregistrées sur votre compte.',
+  },
+  'settings.eqEnabled': { en: 'Enable equalizer', fr: 'Activer l’égaliseur' },
+  'settings.eqEnabledDetail': { en: 'Processed locally', fr: 'Traité localement' },
+  'settings.eqBandAria': { en: 'Equalizer {frequency} Hz', fr: 'Égaliseur {frequency} Hz' },
+  'settings.eqPresetFlat': { en: 'Flat', fr: 'Plat' },
+  'settings.eqPresetBass': { en: 'Bass boost', fr: 'Basses renforcées' },
+  'settings.eqPresetVocal': { en: 'Vocal', fr: 'Voix' },
+  'settings.eqReset': { en: 'Reset', fr: 'Réinitialiser' },
+  'settings.shortcuts': {
+    en: 'Keyboard: Space toggles play/pause, ←/→ seek ±5 s. Media keys and lock-screen controls use the Media Session API.',
+    fr: 'Clavier : Espace coupe/relance la lecture, ←/→ déplacent de ±5 s. Les touches multimédias et l’écran verrouillé passent par la Media Session API.',
+  },
+  'settings.offlineHeading': { en: 'Offline cache', fr: 'Cache hors ligne' },
+  'settings.offlineDescription': {
+    en: 'The service worker caches the app shell, artwork and lyrics, and preloads the next three tracks into Cache Storage. Signing out clears these caches.',
+    fr: 'Le service worker met en cache la coque de l’application, les pochettes et les paroles, et précharge les trois morceaux suivants dans Cache Storage. La déconnexion efface ces caches.',
   },
   'settings.languageHeading': { en: 'Language', fr: 'Langue' },
   'settings.languageDescription': {

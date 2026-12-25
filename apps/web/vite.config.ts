@@ -38,6 +38,37 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         navigateFallback: '/index.html',
+        cleanupOutdatedCaches: true,
+        runtimeCaching: [
+          {
+            urlPattern: /\/api\/cover\//,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: '7mi-artwork',
+              expiration: { maxEntries: 500, maxAgeSeconds: 30 * 24 * 60 * 60 },
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
+          {
+            urlPattern: /\/api\/lyrics\//,
+            handler: 'StaleWhileRevalidate',
+            options: {
+              cacheName: '7mi-lyrics',
+              expiration: { maxEntries: 200, maxAgeSeconds: 7 * 24 * 60 * 60 },
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
+          {
+            urlPattern: /\/api\/stream\//,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: '7mi-audio',
+              rangeRequests: true,
+              expiration: { maxEntries: 12, maxAgeSeconds: 24 * 60 * 60 },
+              cacheableResponse: { statuses: [0, 200, 206] },
+            },
+          },
+        ],
       },
       devOptions: {
         enabled: false,

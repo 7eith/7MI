@@ -10,6 +10,16 @@ export type PlaybackQuality = 'original' | '320' | '192' | '128';
 
 export const PLAYBACK_QUALITY_VALUES: PlaybackQuality[] = ['original', '320', '192', '128'];
 
+export type ReplayGainMode = 'off' | 'track' | 'album';
+
+export const REPLAY_GAIN_VALUES: ReplayGainMode[] = ['off', 'track', 'album'];
+
+export const EQ_FREQUENCIES = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000] as const;
+
+export const EQ_BAND_COUNT = EQ_FREQUENCIES.length;
+
+export const DEFAULT_EQ_BANDS: number[] = EQ_FREQUENCIES.map(() => 0);
+
 export interface PreferencesMap {
   [key: string]: unknown;
 }
@@ -113,4 +123,33 @@ export function readPlaybackQuality(preferences: PreferencesMap): PlaybackQualit
 export function readScrobbleEnabled(preferences: PreferencesMap): boolean {
   const value = preferences['playback.scrobble'];
   return typeof value === 'boolean' ? value : true;
+}
+
+
+export function readCrossfade(preferences: PreferencesMap): number {
+  const value = preferences['playback.crossfade'];
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 0;
+  return Math.max(0, Math.min(12, value));
+}
+
+export function readReplayGainMode(preferences: PreferencesMap): ReplayGainMode {
+  const value = preferences['playback.replayGain'];
+  return typeof value === 'string' && (REPLAY_GAIN_VALUES as string[]).includes(value)
+    ? (value as ReplayGainMode)
+    : 'track';
+}
+
+export function readEqEnabled(preferences: PreferencesMap): boolean {
+  return preferences['playback.eq.enabled'] === true;
+}
+
+export function readEqBands(preferences: PreferencesMap): number[] {
+  const value = preferences['playback.eq.bands'];
+  if (!Array.isArray(value) || value.length !== EQ_BAND_COUNT) {
+    return [...DEFAULT_EQ_BANDS];
+  }
+  return value.map((item) => {
+    if (typeof item !== 'number' || !Number.isFinite(item)) return 0;
+    return Math.max(-12, Math.min(12, item));
+  });
 }

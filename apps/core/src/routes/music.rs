@@ -1,5 +1,3 @@
-use std::time::{Duration, SystemTime};
-
 use axum::{
     Json,
     body::Body,
@@ -27,6 +25,7 @@ use crate::{
         navidrome::{Album, Track},
         subsonic_client,
     },
+    lyrics::resolve_lyrics,
     state::AppState,
 };
 
@@ -441,37 +440,8 @@ pub async fn lyrics(
     Path(id): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
     let id = clean_id(&id)?;
-    let cache_dir = state.config.cache_dir.join("lyrics");
-    let cache_key = sha256_hex(&format!("lyrics:{id}"));
-    let cache_path = cache_dir.join(format!("{cache_key}.json"));
-
-    let fresh = std::fs::metadata(&cache_path)
-        .and_then(|metadata| metadata.modified())
-        .ok()
-        .and_then(|modified| SystemTime::now().duration_since(modified).ok())
-        .is_some_and(|age| age < Duration::from_secs(7 * 86_400));
-    if fresh
-        && let Ok(raw) = std::fs::read_to_string(&cache_path)
-        && let Ok(value) = serde_json::from_str::<Value>(&raw)
-    {
-        return Ok(Json(json!({ "lyrics": value })));
-    }
-
-    let client = subsonic_client(&state).await?;
-    let value = client.get_lyrics_by_song_id(&id).await?;
-    if let Err(error) = write_json_cache(&cache_dir, &cache_key, &value) {
-        tracing::warn!(%error, "écriture cache paroles impossible");
-    }
-
-    Ok(Json(json!({ "lyrics": value })))
-}
-
-fn write_json_cache(dir: &std::path::Path, key: &str, value: &Value) -> std::io::Result<()> {
-    std::fs::create_dir_all(dir)?;
-    let tmp = dir.join(format!("{key}.{}.tmp", std::process::id()));
-    std::fs::write(&tmp, serde_json::to_vec(value).unwrap_or_default())?;
-    std::fs::rename(&tmp, dir.join(format!("{key}.json")))?;
-    Ok(())
+    let lyrics = resolve_lyrics(&state, &id).await?;
+    Ok(Json(json!({ "lyrics": lyrics })))
 }
 
 #[derive(Deserialize)]
@@ -485,6 +455,8 @@ pub struct ScrobbleRequest {
     pub position_seconds: Option<i64>,
     #[serde(default)]
     pub submission: Option<bool>,
+    #[serde(default)]
+    pub completed: Option<bool>,
 }
 
 pub async fn scrobble(
@@ -496,26 +468,16 @@ pub async fn scrobble(
     let track_id = clean_id(&payload.track_id)?;
     let submission = payload.submission.unwrap_or(true);
     let position = payload.position_seconds.map(|value| value.max(0));
+    let completed = payload.completed.unwrap_or(true);
 
-    let client = subsonic_client(&state).await?;
-    client
-        .scrobble(
-            &track_id,
-            submission,
-            if submission {
-                Some(now_unix_millis())
-            } else {
-                None
-            },
-        )
-        .await?;
-
+    // L'historique Core est la source de vérité : il est enregistré même si
+    // Navidrome (scrobble externe) est momentanément injoignable.
     let mut play_id: Option<i64> = None;
     if submission {
         let result = sqlx::query(
             "INSERT INTO plays \
              (user_id, track_id, album_id, artist_id, played_at, position_seconds, completed) \
-             VALUES (?, ?, ?, ?, ?, ?, 1)",
+             VALUES (?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(&current.user.id)
         .bind(&track_id)
@@ -523,10 +485,27 @@ pub async fn scrobble(
         .bind(clean_optional_id(payload.artist_id))
         .bind(now_unix())
         .bind(position)
+        .bind(completed)
         .execute(&state.db)
         .await
         .map_err(|error| ApiError::internal_from("enregistrement écoute", error))?;
         play_id = Some(result.last_insert_rowid());
+    }
+
+    // Notification best-effort à Navidrome (now playing ou scrobble).
+    match subsonic_client(&state).await {
+        Ok(client) => {
+            let time_ms = submission.then(now_unix_millis);
+            if let Err(error) = client.scrobble(&track_id, submission, time_ms).await {
+                tracing::warn!(%error, track_id, "scrobble Navidrome impossible");
+            }
+        }
+        Err(error) => {
+            tracing::warn!(
+                code = error.code,
+                "scrobble Navidrome ignoré — compte de service absent"
+            );
+        }
     }
 
     let ip = audit::client_ip(&headers);

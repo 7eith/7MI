@@ -130,7 +130,13 @@ fn raw_song(id: &str, title: &str, track: i64) -> Value {
         "contentType": "audio/mpeg",
         "suffix": "mp3",
         "coverArt": "cover-1",
-        "playCount": 3
+        "playCount": 3,
+        "replayGain": {
+            "trackGain": -6.5,
+            "albumGain": -7.0,
+            "trackPeak": 0.98,
+            "albumPeak": 1.0
+        }
     })
 }
 
@@ -205,6 +211,9 @@ async fn mock_song(Query(query): Query<HashMap<String, String>>) -> Json<Value> 
     match query.get("id").map(String::as_str) {
         Some("track-1") => ok(json!({ "song": raw_song("track-1", "One More Time", 1) })),
         Some("track-2") => ok(json!({ "song": raw_song("track-2", "Aerodynamic", 2) })),
+        Some("track-no-lyrics") => ok(json!({
+            "song": raw_song("track-no-lyrics", "No Lyrics Song", 3)
+        })),
         _ => failed(70, "Song not found"),
     }
 }
@@ -323,8 +332,14 @@ async fn mock_scrobble(
     }
 }
 
-async fn mock_lyrics(State(mock): State<Arc<MockNavidrome>>) -> Json<Value> {
+async fn mock_lyrics(
+    State(mock): State<Arc<MockNavidrome>>,
+    Query(query): Query<HashMap<String, String>>,
+) -> Json<Value> {
     mock.lyrics_hits.fetch_add(1, Ordering::SeqCst);
+    if query.get("id").map(String::as_str) == Some("track-no-lyrics") {
+        return ok(json!({ "lyricsList": { "structuredLyrics": [] } }));
+    }
     ok(json!({
         "lyricsList": {
             "structuredLyrics": [{
@@ -524,6 +539,8 @@ async fn music_proxy_home_library_search_cover_stream_scrobble_and_admin() {
         .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(song["song"]["title"], "One More Time");
+    assert_eq!(song["song"]["replay_gain"]["track_gain"], -6.5);
+    assert_eq!(song["song"]["replay_gain"]["track_peak"], 0.98);
 
     // Recherche search3 normalisée.
     let (status, _, search) = app
@@ -741,10 +758,11 @@ async fn music_proxy_home_library_search_cover_stream_scrobble_and_admin() {
     };
     let (status, _, lyrics) = app.json(lyrics_req()).await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(
-        lyrics["lyrics"]["structuredLyrics"][0]["line"][0]["value"],
-        "One more time"
-    );
+    assert_eq!(lyrics["lyrics"]["source"], "navidrome");
+    assert_eq!(lyrics["lyrics"]["synced"], true);
+    assert_eq!(lyrics["lyrics"]["lines"][0]["text"], "One more time");
+    assert_eq!(lyrics["lyrics"]["lines"][0]["start"], 0.0);
+    assert_eq!(lyrics["lyrics"]["lines"][0]["end"], 1.0);
     let hits_after_first = mock.mock.lyrics_hits.load(Ordering::SeqCst);
     let (status, _, _) = app.json(lyrics_req()).await;
     assert_eq!(status, StatusCode::OK);
@@ -801,7 +819,9 @@ async fn music_proxy_home_library_search_cover_stream_scrobble_and_admin() {
     assert_eq!(entries[0]["track_id"], "track-1");
     assert_eq!(entries[0]["completed"], true);
 
-    let (status, _, _) = app
+    // Le scrobble est best-effort côté Navidrome : un identifiant inconnu y est
+    // ignoré sans faire échouer l'enregistrement de l'historique Core.
+    let (status, _, body) = app
         .json(with_cookie(
             json_request(
                 axum::http::Method::POST,
@@ -811,7 +831,8 @@ async fn music_proxy_home_library_search_cover_stream_scrobble_and_admin() {
             &admin_cookie,
         ))
         .await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(status, StatusCode::OK);
+    assert!(body["play_id"].as_i64().is_some());
 
     // Home reflète l'historique.
     let (status, _, home) = app
@@ -943,4 +964,119 @@ async fn music_proxy_home_library_search_cover_stream_scrobble_and_admin() {
         .collect();
     assert!(actions.contains(&"library.scan"));
     assert!(actions.contains(&"cache.clear"));
+}
+
+#[tokio::test]
+async fn lyrics_fall_back_to_lrclib_and_are_cached() {
+    let mock_navidrome = spawn_mock().await;
+
+    let lrclib_hits = Arc::new(AtomicUsize::new(0));
+    let hits = lrclib_hits.clone();
+    let lrclib_router = Router::new().route(
+        "/api/get",
+        get(move |Query(query): Query<HashMap<String, String>>| {
+            let hits = hits.clone();
+            async move {
+                assert_eq!(
+                    query.get("track_name").map(String::as_str),
+                    Some("No Lyrics Song")
+                );
+                assert_eq!(
+                    query.get("artist_name").map(String::as_str),
+                    Some("Daft Punk")
+                );
+                hits.fetch_add(1, Ordering::SeqCst);
+                Json(json!({
+                    "id": 1,
+                    "trackName": "No Lyrics Song",
+                    "artistName": "Daft Punk",
+                    "syncedLyrics": "[00:01.00]Hello there\n[00:03.50]General Kenobi",
+                    "plainLyrics": "Hello there\nGeneral Kenobi"
+                }))
+            }
+        }),
+    );
+    let lrclib_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let lrclib_addr = lrclib_listener.local_addr().unwrap();
+    let lrclib_handle = tokio::spawn(async move {
+        let _ = axum::serve(lrclib_listener, lrclib_router).await;
+    });
+
+    let mut config = test_config(temp_cache_dir());
+    config.navidrome_url = Some(mock_navidrome.base_url.clone());
+    config.navidrome_service_password = Some("service-password".to_string());
+    config.lrclib_url = format!("http://{lrclib_addr}");
+    let app = TestApp::with_config(config).await;
+    init_service_account(&app.state)
+        .await
+        .expect("initialisation compte de service");
+    let (admin_cookie, _) = app.setup_and_login_admin().await;
+
+    let req = || {
+        with_cookie(
+            axum::http::Request::get("/api/lyrics/track-no-lyrics")
+                .body(Body::empty())
+                .unwrap(),
+            &admin_cookie,
+        )
+    };
+    let (status, _, payload) = app.json(req()).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(payload["lyrics"]["source"], "lrclib");
+    assert_eq!(payload["lyrics"]["synced"], true);
+    assert_eq!(payload["lyrics"]["lines"][0]["text"], "Hello there");
+    assert_eq!(payload["lyrics"]["lines"][0]["start"], 1.0);
+    assert_eq!(payload["lyrics"]["lines"][1]["start"], 3.5);
+    assert_eq!(lrclib_hits.load(Ordering::SeqCst), 1);
+
+    let (status, _, _) = app.json(req()).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        lrclib_hits.load(Ordering::SeqCst),
+        1,
+        "paroles LRCLIB servies depuis le cache"
+    );
+
+    lrclib_handle.abort();
+}
+
+#[tokio::test]
+async fn scrobble_records_history_without_navidrome() {
+    let app = TestApp::new().await;
+    let (admin_cookie, _) = app.setup_and_login_admin().await;
+
+    let (status, _, body) = app
+        .json(with_cookie(
+            json_request(
+                axum::http::Method::POST,
+                "/api/scrobble",
+                Some(json!({
+                    "track_id": "track-local",
+                    "album_id": "album-local",
+                    "artist_id": "artist-local",
+                    "position_seconds": 180,
+                    "submission": true,
+                    "completed": false
+                })),
+            ),
+            &admin_cookie,
+        ))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["ok"], true);
+    assert!(body["play_id"].as_i64().is_some());
+
+    let (status, _, history) = app
+        .json(with_cookie(
+            axum::http::Request::get("/api/history")
+                .body(Body::empty())
+                .unwrap(),
+            &admin_cookie,
+        ))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let entries = history["history"].as_array().unwrap();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0]["track_id"], "track-local");
+    assert_eq!(entries[0]["completed"], false);
 }
