@@ -1,4 +1,15 @@
 :80 {
-	encode zstd gzip
-	reverse_proxy core:8080
+	# Les flux audio ne doivent jamais être compressés ni mis en tampon :
+	# Caddy relaie les octets dès leur réception (Range/206 inclus).
+	@stream path /api/stream/*
+	handle @stream {
+		reverse_proxy core:8080 {
+			flush_interval -1
+		}
+	}
+
+	handle {
+		encode zstd gzip
+		reverse_proxy core:8080
+	}
 }

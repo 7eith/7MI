@@ -20,7 +20,7 @@ data/
 # Moon
 .moon/cache
 .moon/docker
-/cache/
+cache/
 
 # Misc
 .DS_Store

@@ -19,7 +19,7 @@ const queryClient = new QueryClient({
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {
-  throw new Error('#root introuvable dans index.html');
+  throw new Error('#root not found in index.html');
 }
 
 createRoot(rootElement).render(

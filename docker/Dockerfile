@@ -38,7 +38,7 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --create-home --uid 10001 7mi \
-    && mkdir -p /data /app/web \
+    && mkdir -p /data/cache /app/web \
     && chown -R 7mi:7mi /data /app
 
 COPY --from=core-builder /repo/target/release/sevenmi-core /usr/local/bin/sevenmi-core
@@ -49,6 +49,7 @@ USER 7mi
 ENV APP_ENV=production \
     APP_BIND=0.0.0.0:8080 \
     APP_DATABASE_URL=sqlite:///data/7mi.db \
+    APP_CACHE_DIR=/data/cache \
     WEB_DIST_DIR=/app/web
 
 EXPOSE 8080

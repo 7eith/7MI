@@ -1,55 +1,327 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { CircleAlert, Loader2, RefreshCw, SearchX, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 
-import { HomeView } from './components/HomeView';
+import { ErrorBlock } from './components/Feedback';
+import { PlayerBar } from './components/PlayerBar';
 import { Sidebar } from './components/Sidebar';
 import { Topbar } from './components/Topbar';
 import { api } from './lib/api';
+import type { PublicConfig, User } from './lib/api';
+import { AuthContext } from './lib/auth';
+import { clearUserCache } from './lib/cache';
+import { I18nProvider, useI18n } from './lib/i18n';
+import { PLAYER_CLEAR_EVENT } from './lib/logout';
+import { PlayerProvider } from './lib/player';
+import { PreferencesProvider } from './lib/preferences';
+import { RouterProvider, useRouter } from './lib/router';
+import { AccountScreen } from './screens/AccountScreen';
+import { AdminScreen } from './screens/AdminScreen';
+import { AlbumScreen } from './screens/AlbumScreen';
+import { ArtistScreen } from './screens/ArtistScreen';
+import {
+  ChangePasswordScreen,
+  LoginScreen,
+  SetupScreen,
+} from './screens/AuthScreens';
+import { FavoritesScreen } from './screens/FavoritesScreen';
+import { HomeScreen } from './screens/HomeScreen';
+import { LibraryScreen } from './screens/LibraryScreen';
+import { PlaylistScreen } from './screens/PlaylistScreen';
+import { PlaylistsScreen } from './screens/PlaylistsScreen';
+import { QueueScreen } from './screens/QueueScreen';
+import { SearchScreen } from './screens/SearchScreen';
+import { SettingsScreen } from './screens/SettingsScreen';
 
-export function App() {
-  const healthQuery = useQuery({
-    queryKey: ['health'],
-    queryFn: api.health,
-    refetchInterval: 15_000,
-  });
-
-  const configQuery = useQuery({
-    queryKey: ['config'],
-    queryFn: api.config,
-    staleTime: Number.POSITIVE_INFINITY,
-  });
-
-  const loading = healthQuery.isFetching || configQuery.isFetching;
-  const error = healthQuery.isError;
-
+function Splash({ label }: { label?: string }) {
+  const { t } = useI18n();
   return (
-    <div className="flex h-full min-h-screen bg-bg text-text">
-      <Sidebar />
-
-      <div className="flex min-w-0 flex-1 flex-col">
-        <Topbar
-          healthOk={healthQuery.data?.status === 'ok'}
-          loading={loading}
-          error={error}
-          onRefresh={() => {
-            void healthQuery.refetch();
-            void configQuery.refetch();
-          }}
-        />
-
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 md:px-8 md:py-8">
-          <HomeView
-            health={healthQuery.data}
-            config={configQuery.data}
-            error={error}
-            loading={loading}
-          />
-
-          <footer className="mt-10 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-5 pb-2 text-[11px] text-faint">
-            <span>7MI · Phase 0 · Socle technique</span>
-            <span className="font-mono">ARCHITECTURE.md · moonrepo</span>
-          </footer>
-        </main>
+    <div className="flex min-h-dvh items-center justify-center bg-bg px-4 text-text">
+      <div className="flex flex-col items-center gap-4 text-center">
+        <span className="grid size-14 place-items-center rounded-2xl border border-border-strong bg-surface shadow-2xl">
+          <span className="font-mono text-2xl font-bold text-accent">7</span>
+        </span>
+        <div className="flex items-center gap-2 text-sm text-muted">
+          <Loader2 className="size-4 animate-spin text-accent" />
+          {label ?? t('app.loading')}
+        </div>
       </div>
     </div>
+  );
+}
+
+function FatalScreen({
+  title,
+  children,
+  onRetry,
+}: {
+  title: string;
+  children: ReactNode;
+  onRetry?: () => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <div className="flex min-h-dvh items-center justify-center bg-bg px-4 text-text">
+      <div className="w-full max-w-md rounded-3xl border border-border bg-surface p-6 shadow-2xl">
+        <div className="flex items-center gap-3">
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-danger/25 bg-danger/10 text-danger">
+            <CircleAlert className="size-5" />
+          </span>
+          <h1 className="text-lg font-semibold tracking-tight">{title}</h1>
+        </div>
+        <div className="mt-4 text-sm leading-relaxed text-muted">{children}</div>
+        {onRetry ? (
+          <button
+            type="button"
+            onClick={onRetry}
+            className="mt-5 inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-black transition-colors hover:bg-[#ffc04a]"
+          >
+            <RefreshCw className="size-4" />
+            {t('common.retry')}
+          </button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function decodeParam(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+function RouteView({ pathname }: { pathname: string }) {
+  const { t } = useI18n();
+  const { navigate } = useRouter();
+  const clean = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
+
+  if (clean === '/' || clean === '') return <HomeScreen />;
+  if (clean === '/search') return <SearchScreen />;
+  if (clean === '/library') return <LibraryScreen />;
+  if (clean === '/favorites') return <FavoritesScreen />;
+  if (clean === '/playlists') return <PlaylistsScreen />;
+  if (clean === '/queue') return <QueueScreen />;
+  if (clean === '/account') return <AccountScreen />;
+  if (clean === '/settings') return <SettingsScreen />;
+  if (clean === '/admin') return <AdminScreen />;
+
+  const albumMatch = clean.match(/^\/albums\/([^/]+)$/);
+  if (albumMatch) return <AlbumScreen key={albumMatch[1]} id={decodeParam(albumMatch[1])} />;
+
+  const artistMatch = clean.match(/^\/artists\/([^/]+)$/);
+  if (artistMatch) return <ArtistScreen key={artistMatch[1]} id={decodeParam(artistMatch[1])} />;
+
+  const playlistMatch = clean.match(/^\/playlists\/([^/]+)$/);
+  if (playlistMatch)
+    return <PlaylistScreen key={playlistMatch[1]} id={decodeParam(playlistMatch[1])} />;
+
+  return (
+    <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-border-strong bg-surface/60 px-4 py-16 text-center">
+      <span className="grid size-12 place-items-center rounded-2xl border border-border bg-surface-2 text-faint">
+        <SearchX className="size-6" />
+      </span>
+      <h1 className="mt-4 text-xl font-semibold tracking-tight text-text">{t('app.notFoundTitle')}</h1>
+      <p className="mt-1.5 max-w-md text-sm text-muted">
+        {t('app.notFoundText')}
+      </p>
+      <button
+        type="button"
+        onClick={() => navigate('/')}
+        className="mt-5 rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-black transition-colors hover:bg-[#ffc04a]"
+      >
+        {t('app.backHome')}
+      </button>
+    </div>
+  );
+}
+
+function MainShell() {
+  const { t } = useI18n();
+  const { pathname } = useRouter();
+  const [navOpen, setNavOpen] = useState(false);
+
+  useEffect(() => {
+    setNavOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!navOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setNavOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [navOpen]);
+
+  return (
+    <div className="flex h-dvh overflow-hidden bg-bg text-text">
+      <div className="hidden h-full shrink-0 md:flex">
+        <Sidebar />
+      </div>
+
+      {navOpen ? (
+        <div className="fixed inset-0 z-50 flex md:hidden" role="dialog" aria-modal="true" aria-label={t('app.navigation')}>
+          <button
+            type="button"
+            aria-label={t('app.closeNavigation')}
+            onClick={() => setNavOpen(false)}
+            className="absolute inset-0 bg-black/70 backdrop-blur-[2px]"
+          />
+          <div className="relative z-10 flex h-full w-72 max-w-[86vw] bg-surface shadow-2xl">
+            <Sidebar onNavigate={() => setNavOpen(false)} />
+            <button
+              type="button"
+              onClick={() => setNavOpen(false)}
+              aria-label={t('app.closeNavigation')}
+              className="absolute top-4 right-3 grid size-8 place-items-center rounded-lg border border-border bg-surface-2 text-muted transition-colors hover:text-text"
+            >
+              <X className="size-4" />
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <Topbar onOpenNav={() => setNavOpen(true)} />
+
+        <main className="min-h-0 flex-1 overflow-y-auto">
+          <div className="mx-auto w-full max-w-[1500px] px-4 py-6 pb-10 md:px-8 md:py-8">
+            <RouteView pathname={pathname} />
+
+            <footer className="mt-10 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-5 text-[11px] text-faint">
+              <span>{t('app.footer')}</span>
+              <span className="font-mono">ARCHITECTURE.md · moonrepo</span>
+            </footer>
+          </div>
+        </main>
+
+        <PlayerBar />
+      </div>
+    </div>
+  );
+}
+
+function SessionGate({ config }: { config: PublicConfig }) {
+  const { t } = useI18n();
+  const queryClient = useQueryClient();
+
+  const meQuery = useQuery<User | null>({
+    queryKey: ['auth', 'me'],
+    queryFn: async () => {
+      try {
+        return await api.me();
+      } catch (error) {
+        if (error instanceof Error && 'status' in error && (error as { status?: number }).status === 401) {
+          return null;
+        }
+        throw error;
+      }
+    },
+    retry: false,
+    staleTime: 30_000,
+  });
+
+  useEffect(() => {
+    const onUnauthorized = () => {
+      clearUserCache(queryClient);
+      window.dispatchEvent(new CustomEvent(PLAYER_CLEAR_EVENT));
+      queryClient.setQueryData(['auth', 'me'], null);
+    };
+    window.addEventListener('7mi:unauthorized', onUnauthorized);
+    return () => window.removeEventListener('7mi:unauthorized', onUnauthorized);
+  }, [queryClient]);
+
+  if (meQuery.isLoading) {
+    return <Splash label={t('app.checkingSession')} />;
+  }
+
+  if (meQuery.isError) {
+    return (
+      <FatalScreen
+        title={t('app.coreUnreachable')}
+        onRetry={() => void meQuery.refetch()}
+      >
+        <div className="space-y-3">
+          <ErrorBlock
+            error={meQuery.error}
+            onRetry={() => void meQuery.refetch()}
+            compact
+          />
+          <p className="text-xs text-faint">
+            {t('app.coreUnreachableHint')}
+          </p>
+        </div>
+      </FatalScreen>
+    );
+  }
+
+  const user = meQuery.data ?? null;
+  if (!user) {
+    return <LoginScreen config={config} />;
+  }
+
+  if (user.must_change_password) {
+    return (
+      <AuthContext.Provider value={user}>
+        <ChangePasswordScreen user={user} />
+      </AuthContext.Provider>
+    );
+  }
+
+  return (
+    <AuthContext.Provider value={user}>
+      <PreferencesProvider>
+        <PlayerProvider>
+          <MainShell />
+        </PlayerProvider>
+      </PreferencesProvider>
+    </AuthContext.Provider>
+  );
+}
+
+function AppRoot() {
+  const { t } = useI18n();
+  const configQuery = useQuery({
+    queryKey: ['app', 'config'],
+    queryFn: api.config,
+    staleTime: 60_000,
+    retry: false,
+  });
+
+  if (configQuery.isLoading) {
+    return <Splash />;
+  }
+
+  if (configQuery.isError || !configQuery.data) {
+    return (
+      <FatalScreen title={t('app.unavailable')} onRetry={() => void configQuery.refetch()}>
+        <ErrorBlock
+          error={configQuery.error ?? new Error(t('app.configUnavailable'))}
+          onRetry={() => void configQuery.refetch()}
+          compact
+        />
+      </FatalScreen>
+    );
+  }
+
+  const config = configQuery.data;
+  if (config.setup_required) {
+    return <SetupScreen config={config} />;
+  }
+
+  return <SessionGate config={config} />;
+}
+
+export function App() {
+  return (
+    <I18nProvider>
+      <RouterProvider>
+        <AppRoot />
+      </RouterProvider>
+    </I18nProvider>
   );
 }

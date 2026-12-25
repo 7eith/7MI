@@ -1,7 +1,7 @@
 use axum::{Json, extract::State};
 use serde::Serialize;
 
-use crate::state::AppState;
+use crate::{auth::user_count, error::ApiError, state::AppState};
 
 #[derive(Serialize)]
 pub struct PublicConfig {
@@ -10,6 +10,8 @@ pub struct PublicConfig {
     pub api_version: &'static str,
     pub environment: String,
     pub phase: u8,
+    pub setup_required: bool,
+    pub registration_enabled: bool,
     pub features: Features,
 }
 
@@ -22,13 +24,16 @@ pub struct Features {
     pub library_backend: &'static str,
 }
 
-pub async fn get_config(State(state): State<AppState>) -> Json<PublicConfig> {
-    Json(PublicConfig {
+pub async fn get_config(State(state): State<AppState>) -> Result<Json<PublicConfig>, ApiError> {
+    let setup_required = user_count(&state.db).await? == 0;
+    Ok(Json(PublicConfig {
         name: "7MI",
         version: env!("CARGO_PKG_VERSION"),
         api_version: "v1",
         environment: state.config.env.clone(),
-        phase: 0,
+        phase: 1,
+        setup_required,
+        registration_enabled: state.config.registration_enabled,
         features: Features {
             auth: "local",
             multi_user: true,
@@ -36,5 +41,5 @@ pub async fn get_config(State(state): State<AppState>) -> Json<PublicConfig> {
             tauri: true,
             library_backend: "navidrome_service_account",
         },
-    })
+    }))
 }

@@ -19,6 +19,8 @@ export interface PublicConfig {
   api_version: string;
   environment: string;
   phase: number;
+  setup_required: boolean;
+  registration_enabled: boolean;
   features: {
     auth: string;
     multi_user: boolean;
@@ -26,6 +28,207 @@ export interface PublicConfig {
     tauri: boolean;
     library_backend: string;
   };
+}
+
+export interface User {
+  id: string;
+  username: string;
+  display_name: string | null;
+  role: 'admin' | 'member' | string;
+  is_active: boolean;
+  must_change_password: boolean;
+  request_quota: number | null;
+  created_at: number;
+  updated_at: number;
+  last_login_at: number | null;
+}
+
+export interface Track {
+  id: string;
+  title: string;
+  artist: string | null;
+  artist_id: string | null;
+  album: string | null;
+  album_id: string | null;
+  album_artist: string | null;
+  track_number: number | null;
+  disc_number: number | null;
+  year: number | null;
+  genre: string | null;
+  duration: number | null;
+  bit_rate: number | null;
+  size: number | null;
+  content_type: string | null;
+  suffix: string | null;
+  cover_art: string | null;
+  artwork_url: string | null;
+  play_count: number | null;
+}
+
+export interface Album {
+  id: string;
+  name: string;
+  artist: string | null;
+  artist_id: string | null;
+  cover_art: string | null;
+  artwork_url: string | null;
+  song_count: number | null;
+  duration: number | null;
+  year: number | null;
+  genre: string | null;
+  play_count: number | null;
+  created: string | null;
+}
+
+export interface Artist {
+  id: string;
+  name: string;
+  cover_art: string | null;
+  artwork_url: string | null;
+  image_url: string | null;
+  album_count: number | null;
+}
+
+export interface Genre {
+  value: string;
+  song_count: number | null;
+  album_count: number | null;
+}
+
+export interface HomeResponse {
+  recently_played: Track[];
+  recently_added: Album[];
+  frequent: Album[];
+}
+
+export interface SearchItem {
+  id: string;
+  kind: 'artist' | 'album' | 'track';
+  title: string;
+  artist: string | null;
+  year: number | null;
+  artwork_url: string | null;
+  available: boolean;
+  request_state: unknown;
+  action: string;
+}
+
+export interface SearchResponse {
+  query: string;
+  local: SearchItem[];
+  remote: SearchItem[];
+}
+
+export interface FavoriteEntry {
+  kind: 'track' | 'album' | 'artist' | string;
+  id: string;
+  created_at: number;
+}
+
+export interface FavoritesResponse {
+  favorites: FavoriteEntry[];
+  tracks: Track[];
+  albums: Album[];
+  artists: Artist[];
+}
+
+export interface RatingEntry {
+  kind: 'track' | 'album' | 'artist' | string;
+  id: string;
+  rating: number;
+  updated_at: number;
+}
+
+export interface Playlist {
+  id: string;
+  user_id: string;
+  name: string;
+  description: string | null;
+  created_at: number;
+  updated_at: number;
+  track_count: number;
+}
+
+export interface PlaylistDetail {
+  playlist: Playlist;
+  track_ids: string[];
+  tracks: Track[];
+  tracks_unavailable: boolean;
+}
+
+export interface HistoryEntry {
+  id: number;
+  track_id: string;
+  album_id: string | null;
+  artist_id: string | null;
+  played_at: number;
+  position_seconds: number | null;
+  completed: boolean;
+}
+
+export interface AdminUser extends User {
+  session_count: number;
+}
+
+export interface AdminSession {
+  id: string;
+  user_id: string;
+  username: string;
+  created_at: number;
+  expires_at: number;
+  last_seen_at: number;
+  user_agent: string | null;
+  ip: string | null;
+}
+
+export interface AuditEntry {
+  id: number;
+  actor_user_id: string | null;
+  actor_username: string | null;
+  action: string;
+  target: string | null;
+  details: unknown;
+  ip: string | null;
+  created_at: number;
+}
+
+export interface SystemInfo {
+  status: string;
+  version: string;
+  uptime_seconds: number;
+  timestamp: number;
+  phase: number;
+  checks: {
+    database: string;
+    navidrome: { status: string; configured: boolean; detail: string | null };
+    lidarr: { status: string; configured: boolean; detail: string | null };
+  };
+  auth: {
+    setup_required: boolean;
+    registration_enabled: boolean;
+    users_count: number;
+    active_admins: number;
+    active_sessions: number;
+  };
+  cache: { files: number; size_bytes: number };
+  config: Record<string, unknown>;
+}
+
+export interface CreateUserResponse {
+  user: User;
+  temporary_password?: string;
+}
+
+export class ApiError extends Error {
+  status: number;
+  code: string;
+
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+  }
 }
 
 interface ApiErrorEnvelope {
@@ -37,29 +240,256 @@ interface ApiErrorEnvelope {
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '');
 
-async function getJson<T>(path: string): Promise<T> {
-  const response = await fetch(`${API_BASE}${path}`, {
-    credentials: 'include',
-    headers: { Accept: 'application/json' },
-  });
+// For Tauri (Phase 2): the Bearer token is kept in memory and sent in the
+// Authorization header. In the PWA, authentication uses the httpOnly cookie.
+let bearerToken: string | null = null;
 
-  if (!response.ok) {
-    let message = `Erreur HTTP ${response.status}`;
-    try {
-      const body = (await response.json()) as ApiErrorEnvelope;
-      if (body.error?.message) {
-        message = body.error.message;
-      }
-    } catch {
-      // Réponse non JSON : on garde le message HTTP générique.
-    }
-    throw new Error(message);
+export function setBearerToken(token: string | null) {
+  bearerToken = token;
+}
+
+export function mediaUrl(url: string | null | undefined): string | undefined {
+  if (!url) return undefined;
+  if (/^https?:\/\//i.test(url)) return url;
+  return `${API_BASE}${url}`;
+}
+
+interface RequestOptions {
+  method?: string;
+  body?: unknown;
+}
+
+async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const method = options.method ?? 'GET';
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (options.body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+  }
+  if (bearerToken) {
+    headers.Authorization = `Bearer ${bearerToken}`;
   }
 
-  return (await response.json()) as T;
+  const response = await fetch(`${API_BASE}${path}`, {
+    method,
+    credentials: 'include',
+    headers,
+    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+  });
+
+  if (response.status === 204) {
+    return undefined as T;
+  }
+
+  let payload: unknown = null;
+  try {
+    payload = await response.json();
+  } catch {
+    payload = null;
+  }
+
+  if (!response.ok) {
+    const envelope = payload as ApiErrorEnvelope | null;
+    if (
+      response.status === 401 &&
+      path !== '/api/auth/login' &&
+      path !== '/api/auth/me'
+    ) {
+      window.dispatchEvent(new CustomEvent('7mi:unauthorized'));
+    }
+    throw new ApiError(
+      response.status,
+      envelope?.error?.code ?? 'http_error',
+      envelope?.error?.message ?? `HTTP error ${response.status}`,
+    );
+  }
+
+  return payload as T;
+}
+
+function qs(params: Record<string, string | number | undefined | null>): string {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null && value !== '') {
+      search.set(key, String(value));
+    }
+  }
+  const text = search.toString();
+  return text ? `?${text}` : '';
+}
+
+export interface LoginResponse {
+  user: User;
+  expires_at: number;
+  token?: string;
+}
+
+export interface SetupPayload {
+  setup_token: string;
+  username: string;
+  display_name?: string;
+  password: string;
+}
+
+export interface PlaylistPatch {
+  name?: string;
+  description?: string | null;
+  add_track_ids?: string[];
+  remove_track_ids?: string[];
+  track_ids?: string[];
+  move?: { from: number; to: number };
+}
+
+export interface CreateUserPayload {
+  username: string;
+  display_name?: string;
+  password?: string;
+  role?: string;
+  request_quota?: number | null;
+  is_active?: boolean;
+}
+
+export interface UpdateUserPayload {
+  display_name?: string;
+  role?: string;
+  is_active?: boolean;
+  request_quota?: number | null;
 }
 
 export const api = {
-  health: () => getJson<HealthResponse>('/api/health'),
-  config: () => getJson<PublicConfig>('/api/config'),
+  health: () => request<HealthResponse>('/api/health'),
+  config: () => request<PublicConfig>('/api/config'),
+
+  async setup(payload: SetupPayload): Promise<User> {
+    return request<User>('/api/setup', { method: 'POST', body: payload });
+  },
+
+  async login(username: string, password: string): Promise<LoginResponse> {
+    const response = await request<LoginResponse>('/api/auth/login', {
+      method: 'POST',
+      body: { username, password },
+    });
+    if (response.token) {
+      setBearerToken(response.token);
+    }
+    return response;
+  },
+
+  async logout(): Promise<void> {
+    try {
+      await request<{ ok: boolean }>('/api/auth/logout', { method: 'POST' });
+    } finally {
+      setBearerToken(null);
+    }
+  },
+
+  me: () => request<User>('/api/auth/me'),
+  changePassword: (current_password: string, new_password: string) =>
+    request<{ ok: boolean }>('/api/auth/password', {
+      method: 'POST',
+      body: { current_password, new_password },
+    }),
+
+  home: () => request<HomeResponse>('/api/home'),
+  albums: (type = 'newest', size = 24, offset = 0) =>
+    request<{ type: string; size: number; offset: number; albums: Album[] }>(
+      `/api/albums${qs({ type, size, offset })}`,
+    ),
+  album: (id: string) =>
+    request<{ album: Album; tracks: Track[] }>(`/api/albums/${encodeURIComponent(id)}`),
+  artists: () => request<{ artists: Artist[] }>('/api/artists'),
+  artist: (id: string) =>
+    request<{ artist: Artist; albums: Album[] }>(`/api/artists/${encodeURIComponent(id)}`),
+  song: (id: string) =>
+    request<{ song: Track }>(`/api/songs/${encodeURIComponent(id)}`),
+  search: (q: string) => request<SearchResponse>(`/api/search${qs({ q })}`),
+  genres: () => request<{ genres: Genre[] }>('/api/genres'),
+  scrobble: (payload: {
+    track_id: string;
+    album_id?: string;
+    artist_id?: string;
+    position_seconds?: number;
+    submission?: boolean;
+  }) => request<{ ok: boolean; play_id: number | null }>('/api/scrobble', { method: 'POST', body: payload }),
+  history: (limit = 30) =>
+    request<{ history: HistoryEntry[] }>(`/api/history${qs({ limit })}`),
+
+  favorites: () => request<FavoritesResponse>('/api/favorites'),
+  toggleFavorite: (kind: string, id: string, favorite?: boolean) =>
+    request<{ favorited: boolean; kind: string; id: string }>('/api/favorites', {
+      method: 'POST',
+      body: { kind, id, favorite },
+    }),
+
+  ratings: () => request<{ ratings: RatingEntry[] }>('/api/ratings'),
+  setRating: (kind: string, id: string, rating: number) =>
+    request<{ kind: string; id: string; rating: number }>('/api/rating', {
+      method: 'POST',
+      body: { kind, id, rating },
+    }),
+
+  playlists: () => request<{ playlists: Playlist[] }>('/api/playlists'),
+  playlist: (id: string) =>
+    request<PlaylistDetail>(`/api/playlists/${encodeURIComponent(id)}`),
+  createPlaylist: (payload: { name: string; description?: string; track_ids?: string[] }) =>
+    request<Playlist>('/api/playlists', { method: 'POST', body: payload }),
+  updatePlaylist: (id: string, payload: PlaylistPatch) =>
+    request<Playlist>(`/api/playlists/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: payload,
+    }),
+  deletePlaylist: (id: string) =>
+    request<{ ok: boolean }>(`/api/playlists/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  preferences: () => request<{ preferences: Record<string, unknown> }>('/api/preferences'),
+  putPreference: (key: string, value: unknown) =>
+    request<{ ok: boolean; key: string }>('/api/preferences', {
+      method: 'PUT',
+      body: { key, value },
+    }),
+
+  admin: {
+    users: (params: { search?: string; role?: string; status?: string } = {}) =>
+      request<{ users: AdminUser[] }>(`/api/admin/users${qs(params)}`),
+    createUser: (payload: CreateUserPayload) =>
+      request<CreateUserResponse>('/api/admin/users', { method: 'POST', body: payload }),
+    updateUser: (id: string, payload: UpdateUserPayload) =>
+      request<User>(`/api/admin/users/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        body: payload,
+      }),
+    deleteUser: (id: string) =>
+      request<{ ok: boolean }>(`/api/admin/users/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      }),
+    resetPassword: (id: string, password?: string) =>
+      request<{ temporary_password?: string }>(
+        `/api/admin/users/${encodeURIComponent(id)}/reset-password`,
+        { method: 'POST', body: password ? { password } : {} },
+      ),
+    revokeUserSessions: (id: string) =>
+      request<{ revoked: number }>(
+        `/api/admin/users/${encodeURIComponent(id)}/revoke-sessions`,
+        { method: 'POST' },
+      ),
+    sessions: (userId?: string) =>
+      request<{ sessions: AdminSession[] }>(`/api/admin/sessions${qs({ user_id: userId })}`),
+    revokeSession: (id: string) =>
+      request<{ ok: boolean }>(`/api/admin/sessions/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      }),
+    system: () => request<SystemInfo>('/api/admin/system'),
+    clearCache: () =>
+      request<{ removed_files: number; freed_bytes: number }>('/api/admin/cache/clear', {
+        method: 'POST',
+      }),
+    scan: () =>
+      request<{ ok: boolean; scan_status: { scanning: boolean; count: number | null } | null }>(
+        '/api/admin/scan',
+        { method: 'POST' },
+      ),
+    audit: (limit = 50, offset = 0) =>
+      request<{ entries: AuditEntry[]; limit: number; offset: number }>(
+        `/api/admin/audit${qs({ limit, offset })}`,
+      ),
+  },
 };

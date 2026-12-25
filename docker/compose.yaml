@@ -11,8 +11,23 @@ services:
       APP_BIND: 0.0.0.0:8080
       APP_BASE_URL: ${APP_BASE_URL:-http://localhost:8088}
       APP_DATABASE_URL: sqlite:///data/7mi.db
+      APP_CACHE_DIR: /data/cache
       APP_SECRET_KEY: ${APP_SECRET_KEY:-}
+      APP_SETUP_TOKEN: ${APP_SETUP_TOKEN:-}
+      # Doit rester true derrière HTTPS. Pour un test HTTP sur une IP LAN, passer false.
+      APP_SECURE_COOKIES: ${APP_SECURE_COOKIES:-true}
       APP_ALLOWED_ORIGINS: ${APP_ALLOWED_ORIGINS:-http://localhost:5173,tauri://localhost,http://tauri.localhost}
+      APP_REGISTRATION_ENABLED: ${APP_REGISTRATION_ENABLED:-false}
+      APP_REQUESTS_ADMIN_ONLY: ${APP_REQUESTS_ADMIN_ONLY:-false}
+      APP_SESSION_TTL_DAYS: ${APP_SESSION_TTL_DAYS:-30}
+      NAVIDROME_URL: ${NAVIDROME_URL:-}
+      NAVIDROME_SERVICE_USERNAME: ${NAVIDROME_SERVICE_USERNAME:-7mi-service}
+      NAVIDROME_SERVICE_PASSWORD: ${NAVIDROME_SERVICE_PASSWORD:-}
+      NAVIDROME_CLIENT_NAME: ${NAVIDROME_CLIENT_NAME:-7mi}
+      LIDARR_URL: ${LIDARR_URL:-}
+      LIDARR_API_KEY: ${LIDARR_API_KEY:-}
+      MUSICBRAINZ_USER_AGENT: "${MUSICBRAINZ_USER_AGENT:-7MI/0.1 (contact@example.com)}"
+      LRCLIB_URL: ${LRCLIB_URL:-https://lrclib.net}
       WEB_DIST_DIR: /app/web
       RUST_LOG: ${RUST_LOG:-info,tower_http=debug}
     volumes:

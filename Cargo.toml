@@ -13,3 +13,10 @@ description = "7MI — client musique personnel (PWA + Tauri + Core Rust/Axum)"
 strip = true
 lto = "thin"
 codegen-units = 1
+
+# Argon2id reste rapide en dev/test malgré le profil debug.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3

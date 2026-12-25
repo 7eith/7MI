@@ -1,28 +1,33 @@
 # 7MI
 
-Personal music client (Navidrome/OpenSubsonic) — **React PWA + Tauri 2 + Rust/Axum Core**, monorepo managed with **[moonrepo](https://moonrepo.dev/)**.
+Personal music client (**Navidrome / OpenSubsonic**) — **React PWA + Tauri 2 (Phase 2) + Rust/Axum Core**, monorepo managed with **[moonrepo](https://moonrepo.dev/)**.
 
 > Full design document: [`ARCHITECTURE.md`](./ARCHITECTURE.md)
 
 ---
 
-## Status: Phase 0 complete ✅
+## Status: Phase 1 complete ✅ — Multi-user music MVP + admin
 
 | Item | Status |
 |---|---|
-| Rust workspace (`Cargo.toml`) + `sevenmi-core` crate (Axum) | ✅ |
-| `GET /api/health` (SQLite check, uptime, version, integration status) | ✅ |
-| `GET /api/config` (public metadata, no secrets) | ✅ |
-| SQLite + SQLx pool + embedded migrations (`apps/core/migrations`) | ✅ |
-| CORS allowlist (PWA dev + Tauri origins) + `tracing` logs + graceful shutdown | ✅ |
-| React 19 + TypeScript + Vite + Tailwind v4 SPA | ✅ |
-| PWA (manifest, icons, service worker via `vite-plugin-pwa`) | ✅ |
-| Dark design tokens + UI shell (sidebar, topbar, foundation status, "2DIN" card) | ✅ |
-| Multi-stage Docker (SPA embedded in the Core image) + Caddy reverse proxy | ✅ |
-| moonrepo monorepo (`core`, `web`, `infra` projects) + `.prototools` toolchains | ✅ |
-| Core tests (`/api/health`, `/api/config`, JSON 404, CORS) | ✅ |
+| First admin bootstrap (`POST /api/setup` with `APP_SETUP_TOKEN`, one-shot) | ✅ |
+| Local auth: Argon2id passwords, opaque sessions (SHA-256 in DB), `sid` HttpOnly cookie (PWA) / Bearer token (allowed Tauri origins) | ✅ |
+| Mandatory password change gate after admin reset (`must_change_password`) | ✅ |
+| Admin user CRUD (create, edit, role, quota, activate/deactivate, soft delete, password reset, session revocation) | ✅ |
+| Admin console `/admin`: Users, Sessions, System, Audit tabs | ✅ |
+| Navidrome service account: verified at boot, Subsonic token AES-256-GCM encrypted in SQLite, reloaded on restart | ✅ |
+| OpenSubsonic proxy: home, albums, artists, genres, `search3`, song detail, stream, cover, lyrics, scrobble, history | ✅ |
+| Streaming proxy with `Range`/206/416 pass-through, cover cache (ETag/304) and 7-day lyrics cache | ✅ |
+| Per-user isolation: favorites, ratings, playlists, preferences, history (`user_id` from session only) | ✅ |
+| React SPA: setup/login/password gate, home, search, library, album/artist pages, favorites, playlists, queue, account, settings | ✅ |
+| Localized UI: English by default, French as a secondary language (selectable on auth screens and in Settings, saved per user) | ✅ |
+| Persistent player bar: queue, play/pause/previous/next, seek, volume, playback quality, scrobble at 50 % / 4 min | ✅ |
+| Clean logout + account switching (session revoked, player queue cleared, TanStack Query cache and browser caches purged) | ✅ |
+| Audit log, rate limiting (10 attempts / 5 min per key), CSRF Origin guard, CSP and security headers | ✅ |
+| Core tests: 24 passing (unit, API, auth, admin, isolation, mock Navidrome proxy) | ✅ |
+| Docker multi-stage image, Caddy reverse proxy with unbuffered `/api/stream` | ✅ |
 
-Next step: **Phase 1** — first admin setup, local Argon2id auth, sessions (PWA cookie + Tauri Bearer), admin user CRUD, Navidrome service account, OpenSubsonic proxy, basic player.
+Next step: **Phase 2** — listening quality (gapless dual decks, ReplayGain, crossfade/EQ, lyrics, Media Session, service worker caching, Tauri v1).
 
 ---
 
@@ -30,6 +35,7 @@ Next step: **Phase 1** — first admin setup, local Argon2id auth, sessions (PWA
 
 - [proto](https://moonrepo.dev/proto) (toolchain manager) — Node, pnpm, Rust and moon versions are pinned in [`.prototools`](./.prototools).
 - Docker (optional, for the containerized stack).
+- A reachable **Navidrome** server with a dedicated service account for music features (auth, admin and UI still work without it; music endpoints return `navidrome_not_configured`).
 
 ```bash
 proto install          # installs pinned versions (node 22.14, pnpm 11.24, rust 1.98, moon 2.4.6)
@@ -48,8 +54,27 @@ moon --version && node --version && pnpm --version && rustc --version
 
 ```bash
 cp .env.example .env
-pnpm install                       # web dependencies (or let moon handle it on first run)
+# APP_SECRET_KEY (required): base64 of 32 random bytes
+sed -i "s|^APP_SECRET_KEY=$|APP_SECRET_KEY=$(openssl rand -base64 32)|" .env
+# APP_SETUP_TOKEN (needed once for the first admin): random hex secret
+sed -i "s|^APP_SETUP_TOKEN=$|APP_SETUP_TOKEN=$(openssl rand -hex 24)|" .env
 
+pnpm install                       # web dependencies (or let moon handle it on first run)
+```
+
+Edit `.env` for Navidrome:
+
+```dotenv
+NAVIDROME_URL=http://localhost:4533
+NAVIDROME_SERVICE_USERNAME=7mi-service
+NAVIDROME_SERVICE_PASSWORD=<password of the dedicated Navidrome account>
+```
+
+Create a **dedicated Navidrome account** (e.g. `7mi-service`) with access to the whole library. Make it a Navidrome admin if you want the admin console's "Scan Navidrome" button to work. On first boot, the Core derives the Subsonic token (`md5(password + salt)`), checks it with `ping`, encrypts it with `APP_SECRET_KEY` and stores it in `service_accounts`; the plaintext `NAVIDROME_SERVICE_PASSWORD` can then be removed from `.env`. If the password is absent, the Core falls back to the stored encrypted credentials.
+
+Start both processes:
+
+```bash
 # Terminal 1 — Core on http://127.0.0.1:8080
 moon run core:dev
 
@@ -57,14 +82,11 @@ moon run core:dev
 moon run web:dev
 ```
 
-Open **http://localhost:5173**. The home page shows the status of the Core, SQLite and the PWA.
+Open **http://localhost:5173**:
 
-Test the API without a browser:
-
-```bash
-curl http://127.0.0.1:8080/api/health
-curl http://127.0.0.1:8080/api/config
-```
+1. **First launch** (`setup_required: true`) → the setup screen asks for the `APP_SETUP_TOKEN`, a username, display name and password. This creates the first administrator **once**; the endpoint is then disabled.
+2. **Login** with that account. The PWA receives an `HttpOnly`, `SameSite=Lax` `sid` cookie (session TTL `APP_SESSION_TTL_DAYS`, 30 days by default).
+3. The admin can open **Administration** (`/admin`) to create member accounts. Accounts created without a password get a one-time generated temporary password; users with `must_change_password` are forced through the password screen before accessing music.
 
 ### Run everything with moon
 
@@ -73,6 +95,25 @@ moon run core:dev web:dev
 ```
 
 Both tasks are `persistent`: moon starts them in parallel and stops them on `Ctrl+C`.
+
+### API smoke test with curl
+
+```bash
+curl http://127.0.0.1:8080/api/health
+curl http://127.0.0.1:8080/api/config
+
+# Bootstrap the first admin (replace values; token comes from APP_SETUP_TOKEN)
+curl -X POST http://127.0.0.1:8080/api/setup \
+  -H 'Content-Type: application/json' \
+  -d '{"setup_token":"<token>","username":"admin","display_name":"Admin","password":"change-me-please"}'
+
+# Login and keep the cookie jar for subsequent calls
+curl -c cookies.txt -X POST http://127.0.0.1:8080/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"admin","password":"change-me-please"}'
+curl -b cookies.txt http://127.0.0.1:8080/api/auth/me
+curl -b cookies.txt http://127.0.0.1:8080/api/home
+```
 
 ---
 
@@ -89,7 +130,7 @@ moon run <project>:<task>      # run a task
 | `core` | `dev` | Starts the Axum Core (`cargo run -p sevenmi-core`) |
 | `core` | `build` | Builds the Core (debug) |
 | `core` | `check` | `cargo check -p sevenmi-core --all-targets` |
-| `core` | `test` | Unit + integration tests |
+| `core` | `test` | Unit + integration tests (auth, admin, isolation, mock Navidrome) |
 | `core` | `clippy` | Clippy with `-D warnings` |
 | `core` | `fmt` / `fmt-check` | `rustfmt` formatting / check |
 | `web` | `dev` | Vite server on :5173 with `/api` proxy |
@@ -111,22 +152,41 @@ moon run core:fmt-check core:clippy core:test web:typecheck web:build
 The Docker stack builds the PWA, copies it into the Core image, and puts **Caddy** in front:
 
 ```bash
+export APP_SECRET_KEY="$(openssl rand -base64 32)"
+export APP_SETUP_TOKEN="$(openssl rand -hex 24)"
+export NAVIDROME_URL=http://host.docker.internal:4533   # adapt to your Navidrome
+export NAVIDROME_SERVICE_PASSWORD=...
+
 moon run infra:up          # or: cd docker && docker compose up --build -d
 # → http://localhost:8088
 moon run infra:logs
 moon run infra:down
 ```
 
-- `docker/Dockerfile`: multi-stage Node → Rust → non-root runtime image (`debian:bookworm-slim`), healthcheck on `/api/health`, SQLite data in the `core-data` volume (`/data`).
-- `docker/Caddyfile`: reverse proxy `:80` → `core:8080` (zstd/gzip compression).
-- `docker/compose.yaml`: `core` + `caddy` services, host port `8088`.
+- `docker/Dockerfile`: multi-stage Node → Rust → non-root runtime image (`debian:bookworm-slim`), healthcheck on `/api/health`. SQLite data lives in the `core-data` volume (`/data/7mi.db`) and the artwork/lyrics cache in `/data/cache` (`APP_CACHE_DIR`).
+- `docker/Caddyfile`: reverse proxy `:80` → `core:8080`. `/api/stream/*` is proxied **without compression and with `flush_interval -1`** (immediate flush, Range support preserved).
+- `docker/compose.yaml`: `core` + `caddy` services, host port `8088`. `APP_SECURE_COOKIES` defaults to `true`; keep it for HTTPS, or set `APP_SECURE_COOKIES=false` for plain-HTTP LAN testing.
 - Locally without Docker, the dev reverse proxy is handled by **Vite** (`server.proxy['/api']` → `http://127.0.0.1:8080`).
 
-Useful variables for Docker:
+> Docker Desktop integration is disabled in the original WSL dev environment, so the image build has not been executed there; validate it on a Docker host.
 
-```bash
-APP_SECRET_KEY=$(openssl rand -base64 32) APP_BASE_URL=http://localhost:8088 moon run infra:up
-```
+---
+
+## Features (PWA)
+
+- **Auth & onboarding** — first-admin setup, login, forced password change, logout with full local state purge (player, TanStack Query cache, Cache Storage).
+- **Home** — greeting, recently played tracks, recently added albums, frequently played albums, favorites shortcut.
+- **Search** — debounced local `search3` results grouped by artists / albums / tracks (remote MusicBrainz/Lidarr search is Phase 4).
+- **Library** — Albums (sort + pagination), Artists (client-side filter), Genres.
+- **Album / Artist pages** — artwork, metadata, favorite + 0–5 rating, play album / shuffle, track list with per-track actions.
+- **Favorites** — tracks, albums and artists with filters and "play tracks".
+- **Playlists** — create, edit name/description, delete, play/shuffle, add/remove tracks, reorder (up/down), add-to-playlist popover from any track row or player bar.
+- **Queue** — jump to track, remove from queue, clear queue.
+- **Player bar** — persistent bottom bar (desktop + mobile), play/pause, previous/next, seek, volume, current track link, favorite/add-to-playlist. Scrobbles at `min(duration × 0.5, 240 s)` when enabled in preferences.
+- **Account** — profile, role, last login, recent listening history, change password, logout.
+- **Settings** — playback quality (`original`, `320`, `192`, `128` kbps) and automatic scrobbling, stored per user in `user_preferences`.
+- **Admin** (role `admin` only, server-enforced via `AdminUser`) — Users (search/filter, create with generated password, edit, reset password, revoke sessions, activate/deactivate, soft delete), Sessions, System (health checks, stats, cache clear, Navidrome scan, read-only masked config), Audit log with pagination.
+- **PWA** — manifest, icons 192/512, generated service worker (`vite-plugin-pwa`), dark amber theme, responsive mobile drawer + bottom player.
 
 ---
 
@@ -146,23 +206,44 @@ APP_SECRET_KEY=$(openssl rand -base64 32) APP_BASE_URL=http://localhost:8088 moo
 │   ├── core/                  # Rust/Axum crate
 │   │   ├── Cargo.toml
 │   │   ├── moon.yml
-│   │   ├── migrations/0001_init.sql
+│   │   ├── migrations/
+│   │   │   ├── 0001_init.sql
+│   │   │   └── 0002_phase1.sql
 │   │   ├── src/
-│   │   │   ├── main.rs        # bootstrap, logs, graceful shutdown
-│   │   │   ├── lib.rs         # build_app, CORS, static SPA
-│   │   │   ├── config.rs      # env configuration
-│   │   │   ├── db.rs          # SQLite pool + migrations
-│   │   │   ├── error.rs       # JSON error envelope
-│   │   │   ├── state.rs
-│   │   │   └── routes/        # health, config, 404
-│   │   └── tests/api.rs       # HTTP integration tests
+│   │   │   ├── main.rs        # bootstrap, Navidrome service account, graceful shutdown
+│   │   │   ├── lib.rs         # build_app, CSP/CSRF/CORS, static SPA
+│   │   │   ├── config.rs      # env configuration (validates APP_SECRET_KEY)
+│   │   │   ├── auth.rs        # CurrentUser / AdminUser extractors, session cookies
+│   │   │   ├── crypto.rs      # Argon2id, AES-256-GCM, tokens, Subsonic MD5 token
+│   │   │   ├── rate_limit.rs  # sliding-window limiter (login/setup)
+│   │   │   ├── audit.rs       # audit_log writer
+│   │   │   ├── db.rs / error.rs / state.rs
+│   │   │   ├── integrations/
+│   │   │   │   ├── mod.rs
+│   │   │   │   └── navidrome.rs   # OpenSubsonic client + normalized models + bootstrap
+│   │   │   └── routes/        # auth, setup, music, favorites, playlists, preferences, admin, health, config
+│   │   └── tests/
+│   │       ├── api.rs         # health, config, CORS, headers, 404
+│   │       ├── auth.rs        # setup, login, Bearer/Tauri, password change, admin CRUD
+│   │       ├── isolation.rs   # per-user isolation + login rate limiting
+│   │       ├── navidrome.rs   # mock Navidrome: proxy, cache, stream Range, service account
+│   │       └── common/mod.rs
 │   └── web/                   # React/Vite PWA
 │       ├── moon.yml
 │       ├── public/            # favicon + PWA icons 192/512
 │       ├── src/
-│       │   ├── App.tsx
-│       │   ├── components/    # Sidebar, Topbar, HomeView
-│       │   ├── lib/api.ts
+│       │   ├── App.tsx        # config → setup/login/password gate → shell + routes
+│       │   ├── components/    # Sidebar, Topbar, PlayerBar, TrackList, Album/ArtistCard, Modal, Form, Feedback…
+│       │   ├── lib/
+│       │   │   ├── api.ts         # typed API client
+│       │   │   ├── router.tsx     # lightweight history router
+│       │   │   ├── auth.tsx       # AuthContext / useAuthUser
+│       │   │   ├── cache.ts       # clearUserCache (account switching)
+│       │   │   ├── logout.ts      # session revocation + local purge
+│       │   │   ├── player.tsx     # single <audio> player context + scrobble
+│       │   │   ├── preferences.tsx
+│       │   │   └── format.ts
+│       │   ├── screens/       # Auth, Home, Search, Library, Album, Artist, Favorites, Playlists, Playlist, Queue, Account, Settings, Admin
 │       │   └── index.css      # Tailwind v4 tokens + base
 │       └── vite.config.ts     # React, Tailwind, VitePWA, /api proxy
 ├── docker/                    # Dockerfile, compose.yaml, Caddyfile, moon.yml
@@ -172,84 +253,122 @@ APP_SECRET_KEY=$(openssl rand -base64 32) APP_BASE_URL=http://localhost:8088 moo
 
 ---
 
-## API (Phase 0)
+## API (Phase 1)
 
-### `GET /api/health`
+All JSON uses `snake_case`. Errors use `{ "error": { "code": "...", "message": "...", "details": null } }`. Authenticated routes accept the `sid` cookie (PWA) or `Authorization: Bearer <token>` (Tauri origins only). Mutations with a foreign `Origin` header are rejected (`403 invalid_origin`).
 
-```json
-{
-  "status": "ok",
-  "service": "7mi-core",
-  "version": "0.1.0",
-  "uptime_seconds": 12,
-  "timestamp": 1798161307,
-  "checks": {
-    "database": "ok",
-    "navidrome": "not_configured",
-    "lidarr": "not_configured"
-  }
-}
-```
+### Public / auth
 
-- `503` + `status: "degraded"` if SQLite does not respond.
-- `navidrome`/`lidarr` become `configured` when `NAVIDROME_URL`/`LIDARR_URL` are set (the real ping arrives in Phase 1/4).
+| Method | Path | Description |
+|---|---|---|
+| GET | `/api/health` | DB check + Navidrome ping + Lidarr configured status, uptime, version |
+| GET | `/api/config` | Public config: version, phase, `setup_required`, `registration_enabled`, features |
+| POST | `/api/setup` | Create first admin `{setup_token, username, password, display_name?}` (only when `users` is empty) |
+| POST | `/api/auth/login` | `{username, password}` → `{user, expires_at, token?}` (`token` only for allowed Tauri origins) + `Set-Cookie: sid=…` for PWA |
+| POST | `/api/auth/logout` | Revoke current session and clear cookie |
+| GET | `/api/auth/me` | Current user profile |
+| POST | `/api/auth/password` | `{current_password, new_password}` — revokes other sessions, clears `must_change_password` |
 
-### `GET /api/config`
+### Music (Navidrome via service account)
 
-```json
-{
-  "name": "7MI",
-  "version": "0.1.0",
-  "api_version": "v1",
-  "environment": "development",
-  "phase": 0,
-  "features": {
-    "auth": "local",
-    "multi_user": true,
-    "pwa": true,
-    "tauri": true,
-    "library_backend": "navidrome_service_account"
-  }
-}
-```
+| Method | Path | Description |
+|---|---|---|
+| GET | `/api/home` | `{recently_played, recently_added, frequent}` |
+| GET | `/api/albums?type=&size=&offset=` | Album list (`newest`, `frequent`, `random`, `alphabeticalByName`, `alphabeticalByArtist`, `recent`, `starred`, `byYear`, `byGenre`) |
+| GET | `/api/albums/{id}` | `{album, tracks}` |
+| GET | `/api/artists` | `{artists}` |
+| GET | `/api/artists/{id}` | `{artist, albums}` |
+| GET | `/api/songs/{id}` | `{song}` |
+| GET | `/api/search?q=` | `{query, local: [{id, kind, title, artist, year, artwork_url, available, request_state, action}], remote: []}` |
+| GET | `/api/genres` | `{genres}` |
+| GET | `/api/stream/{id}?format=&maxBitRate=` | Audio stream proxy, forwards `Range` and returns 200/206/416 + range headers, `Cache-Control: private, no-store` |
+| GET | `/api/cover/{id}?size=` | Cached artwork (`32..1200`), `ETag` + `304`, `Cache-Control: public, max-age=31536000, immutable` |
+| GET | `/api/lyrics/{id}` | LRCLIB/OpenSubsonic lyrics with 7-day disk cache |
+| POST | `/api/scrobble` | `{track_id, album_id?, artist_id?, position_seconds?, submission?}` → records play + notifies Navidrome |
+| GET | `/api/history?limit=` | Current user's play history |
 
-### Errors
+### User data (isolated by `user_id` from session)
 
-```json
-{ "error": { "code": "not_found", "message": "Route not found", "details": null } }
-```
+| Method | Path | Description |
+|---|---|---|
+| GET / POST | `/api/favorites` | List `{favorites, tracks, albums, artists}` / toggle `{kind, id, favorite?}` where `kind ∈ track|album|artist` |
+| GET | `/api/ratings` | List ratings |
+| POST | `/api/rating` | Set rating `{kind, id, rating}` (0 removes, 1–5) |
+| GET / POST | `/api/playlists` | List `{playlists}` / create `{name, description?, track_ids?}` |
+| GET | `/api/playlists/{id}` | `{playlist, track_ids, tracks, tracks_unavailable}` |
+| PATCH | `/api/playlists/{id}` | Update `name`, `description`, `add_track_ids`, `remove_track_ids`, `track_ids` (replace), or `move: {from, to}` |
+| DELETE | `/api/playlists/{id}` | Delete owned playlist |
+| GET / PUT | `/api/preferences` | `{preferences}` / upsert `{key, value}` |
+
+### Admin (`AdminUser` extractor — role `admin` required)
+
+| Method | Path | Description |
+|---|---|---|
+| GET / POST | `/api/admin/users` | List/search/filter users (with `session_count`) / create user (generated temporary password when omitted) |
+| PATCH / DELETE | `/api/admin/users/{id}` | Update display name, role, active flag, quota / soft-deactivate + revoke sessions |
+| POST | `/api/admin/users/{id}/reset-password` | Generate a temporary password, set `must_change_password`, revoke sessions |
+| POST | `/api/admin/users/{id}/revoke-sessions` | Revoke all sessions for a user |
+| GET | `/api/admin/sessions?user_id=` | List active sessions |
+| DELETE | `/api/admin/sessions/{id}` | Revoke a session |
+| GET | `/api/admin/system` | Health checks, stats, cache size, read-only masked config |
+| POST | `/api/admin/cache/clear` | Clear artwork + lyrics cache |
+| POST | `/api/admin/scan` | Trigger Navidrome library scan |
+| GET | `/api/admin/audit?limit=&offset=` | Audit log entries |
+
+Guarantees enforced server-side: last active admin cannot be demoted/deactivated/deleted; admins cannot deactivate/delete themselves; temporary passwords are shown once and never logged in audit details; secrets are never returned by the admin API.
 
 ---
 
 ## Configuration
 
-See [`.env.example`](./.env.example). Main variables:
+See [`.env.example`](./.env.example). Key variables:
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `APP_ENV` | `development` | `development` / `production` |
+| `APP_ENV` | `development` | `development` / `production` (production enables HSTS and Secure cookies by default) |
 | `APP_BIND` | `127.0.0.1:8080` | Core listen address |
-| `APP_BASE_URL` | `http://localhost:8080` | Public URL |
-| `APP_DATABASE_URL` | `sqlite://data/7mi.db` | SQLite (parent directory created automatically) |
-| `APP_SECRET_KEY` | — | Base64 32-byte key (warning in Phase 0, required in Phase 1) |
-| `APP_ALLOWED_ORIGINS` | `http://localhost:5173,tauri://localhost,http://tauri.localhost` | CORS allowlist |
-| `WEB_DIST_DIR` | — | When set, the Core serves the SPA (fallback `index.html`) |
-| `NAVIDROME_URL` / `LIDARR_URL` | — | Optional in Phase 0 (`configured` status in `/api/health`) |
+| `APP_BASE_URL` | `http://localhost:8080` | Public URL (origin used for CSRF checks and links) |
+| `APP_DATABASE_URL` | `sqlite://data/7mi.db` | SQLite database (parent directory created automatically) |
+| `APP_SECRET_KEY` | — (**required**) | Base64 of 32 random bytes — AES-256-GCM key for the Navidrome service token |
+| `APP_SECURE_COOKIES` | `true` in production, else `false` | Adds `Secure` to the `sid` cookie |
+| `APP_ALLOWED_ORIGINS` | `http://localhost:5173,tauri://localhost,http://tauri.localhost` | CORS + CSRF allowlist |
+| `APP_CACHE_DIR` | `cache` | Artwork + lyrics cache directory |
+| `APP_SETUP_TOKEN` | — | One-time secret for `POST /api/setup`; can be removed after first admin |
+| `APP_REGISTRATION_ENABLED` | `false` | No public signup route in Phase 1 (informational in `/api/config`) |
+| `APP_REQUESTS_ADMIN_ONLY` | `false` | Reserved for Phase 4 request permissions |
+| `APP_SESSION_TTL_DAYS` | `30` | Session lifetime in days |
+| `NAVIDROME_URL` | — | Internal Navidrome URL |
+| `NAVIDROME_SERVICE_USERNAME` | `7mi-service` | Dedicated Navidrome account |
+| `NAVIDROME_SERVICE_PASSWORD` | — | Initial service-account password (encrypted token stored at boot; may be removed afterwards) |
+| `NAVIDROME_CLIENT_NAME` | `7mi` | OpenSubsonic `c` parameter |
+| `LIDARR_URL` / `LIDARR_API_KEY` | — | Phase 4 placeholders (never returned in plaintext) |
+| `MUSICBRAINZ_USER_AGENT` | `7MI/0.1 (contact@example.com)` | Phase 4 placeholder |
+| `LRCLIB_URL` | `https://lrclib.net` | Lyrics fallback URL |
+| `WEB_DIST_DIR` | — | When set, Core serves the SPA (`index.html` fallback) |
+| `RUST_LOG` | `info,tower_http=debug` | Log filter |
 | `VITE_API_BASE_URL` | empty | Web API base URL (empty = same origin / Vite proxy) |
 
 ---
 
-## Design tokens & UI shell
+## Security & operations notes
 
-- Tailwind v4 tokens in [`apps/web/src/index.css`](./apps/web/src/index.css): background `#090b0d`, surfaces `#111418`/`#171b20`, amber `#ffb020` + cyan `#45d6c9` accents, **Inter Variable** and **JetBrains Mono Variable** fonts bundled via `@fontsource-variable` (same rendering in PWA/Tauri).
-- Responsive UI shell: sidebar (navigation locked to "Soon" for upcoming screens), topbar with placeholder search, live Core status indicator (15 s polling), refresh button, "Phase 0" hero, foundation status card, "next step" card, config card, "Get started" block.
-- The "Head unit" card is a preview of the future **Pioneer 2DIN** mode. Selected references: [adainstarks/PioneerVFD](https://github.com/adainstarks/PioneerVFD) (theme/faceplate, MIT) and [youxufkhan/carozerra](https://github.com/youxufkhan/carozerra) (`.lkd` decoder + clips, MIT); detailed integration in `ARCHITECTURE.md` §7.5 (Phase 3).
+- **Passwords**: Argon2id with per-password salt; minimum 8 characters, maximum 256; login returns a generic `invalid_credentials` error; timing-safe dummy verification for unknown users.
+- **Sessions**: opaque 256-bit tokens, only SHA-256 hashes stored; rotation on login; cookie `HttpOnly; SameSite=Lax; Path=/` (+ `Secure` when configured); session expiry and cookie cleared on logout; password change resets revoke other sessions; deactivation/deletion revokes all.
+- **Rate limiting**: in-memory sliding window (10 attempts / 5 min) per `(IP, username)` for login and per IP for setup; failed login and setup attempts are audited (without secrets).
+- **CSRF/CORS**: Origin allowlist check on every `POST/PUT/PATCH/DELETE`; CORS limited methods/headers, credentials enabled only for allowlisted origins.
+- **Headers**: strict CSP (`default-src 'self'`, `media-src 'self' blob:`, no inline scripts), `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, HSTS in production.
+- **Streaming**: reqwest client has no global timeout; stream handler forwards upstream `Content-Type`, `Content-Length`, `Content-Range`, `Accept-Ranges`, `ETag`, `Last-Modified`; Core does not compress responses; Caddy streams unbuffered.
+- **Cache**: artwork files keyed by `sha256("cover:{id}:{size}")` with `.bin`/`.meta`; lyrics JSON keyed by `sha256("lyrics:{id}")` with 7-day TTL; admin can clear both.
+- **Multi-user isolation**: all user-owned tables/routes derive `user_id` from the authenticated session; integration tests assert user A cannot read/modify user B's favorites, ratings, playlists, preferences or history, and non-admin users receive `403` on `/api/admin/*`.
 
 ---
 
-## Notes / known limitations (Phase 0)
+## Known limitations (Phase 1)
 
-- **Docker**: `Dockerfile` and `compose.yaml` are provided but could not be run in the WSL development environment (Docker Desktop integration disabled). Validate on a machine with Docker.
-- The Core binary only serves the SPA when `WEB_DIST_DIR` points to `apps/web/dist` (or `/app/web` in the Docker image). Otherwise `/` returns a JSON 404.
-- PWA mode and the service worker are disabled in the Vite dev server (`devOptions.enabled: false`) and generated at build time.
-- No secrets are used yet: the `APP_SECRET_KEY` warning is intentional in Phase 0.
+- No public signup (`APP_REGISTRATION_ENABLED` is exposed but there is no registration route yet).
+- Remote search / Lidarr requests are Phase 4 (`/api/search` returns `remote: []`); lyrics are exposed by the Core (`/api/lyrics/{id}`) but not yet displayed in the PWA player.
+- Playlist reorder is done via full ordered `track_ids` replacement; duplicates and unavailable tracks are handled conservatively.
+- Lyrics/artwork cache lives on disk; offline PWA caching of artwork/next track is Phase 2.
+- Tauri shell, Bearer keychain storage and Media Session integration are Phase 2 (Bearer issuance for allowed Tauri origins is already implemented and tested).
+- Docker image build not exercised in the original WSL environment (Docker Desktop disabled).
+- The service-worker precache covers the app shell; stream requests are never cached by the service worker.

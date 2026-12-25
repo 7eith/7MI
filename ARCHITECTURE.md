@@ -1334,19 +1334,19 @@ services:
 - [x] Design tokens + UI shell.
 - [x] **moonrepo** monorepo (`core`, `web`, `infra`) + `.prototools` toolchains.
 
-### Phase 1 — Multi-user music MVP + admin
+### Phase 1 — Multi-user music MVP + admin ✅
 
-- [ ] First admin setup + Core auth (Argon2id, sessions, cookie/Bearer).
-- [ ] User CRUD, roles, activation/deactivation, password reset.
-- [ ] Admin: roles, quotas, session revocation.
-- [ ] `/admin` interface (users, sessions, system, audit).
-- [ ] Navidrome service account + OpenSubsonic proxy.
-- [ ] End-to-end `user_id` isolation + tests.
-- [ ] Simple home, albums, artists, `search3` search.
-- [ ] Streaming + artwork + cache + audio CORS.
-- [ ] Basic player, queue, play/pause/seek/next/prev.
-- [ ] Favorites, ratings, Core playlists.
-- [ ] Installable PWA + clean logout/account switching.
+- [x] First admin setup + Core auth (Argon2id, sessions, cookie/Bearer).
+- [x] User CRUD, roles, activation/deactivation, password reset.
+- [x] Admin: roles, quotas, session revocation.
+- [x] `/admin` interface (users, sessions, system, audit).
+- [x] Navidrome service account + OpenSubsonic proxy.
+- [x] End-to-end `user_id` isolation + tests.
+- [x] Simple home, albums, artists, `search3` search.
+- [x] Streaming + artwork + cache + audio CORS.
+- [x] Basic player, queue, play/pause/seek/next/prev.
+- [x] Favorites, ratings, Core playlists.
+- [x] Installable PWA + clean logout/account switching.
 
 ### Phase 2 — Listening quality
 

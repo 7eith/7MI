@@ -1,0 +1,1068 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import type { ReactNode } from 'react';
+
+export type Language = 'en' | 'fr';
+
+export const DEFAULT_LANGUAGE: Language = 'en';
+const STORAGE_KEY = '7mi.language';
+
+export function isLanguage(value: unknown): value is Language {
+  return value === 'en' || value === 'fr';
+}
+
+function readStoredLanguage(): Language {
+  try {
+    const stored = window.localStorage.getItem(STORAGE_KEY);
+    if (isLanguage(stored)) return stored;
+  } catch {
+    // Storage unavailable (strict private browsing): fall back to the default language.
+  }
+  return DEFAULT_LANGUAGE;
+}
+
+export function localeFor(language: Language): string {
+  return language === 'fr' ? 'fr-FR' : 'en-US';
+}
+
+let activeLanguage: Language =
+  typeof window === 'undefined' ? DEFAULT_LANGUAGE : readStoredLanguage();
+
+export function getLanguage(): Language {
+  return activeLanguage;
+}
+
+export function getLocale(): string {
+  return localeFor(activeLanguage);
+}
+
+const messages = {
+  'common.retry': { en: 'Try again', fr: 'Réessayer' },
+  'common.cancel': { en: 'Cancel', fr: 'Annuler' },
+  'common.save': { en: 'Save', fr: 'Enregistrer' },
+  'common.close': { en: 'Close', fr: 'Fermer' },
+  'common.loading': { en: 'Loading…', fr: 'Chargement…' },
+  'common.previous': { en: 'Previous', fr: 'Précédent' },
+  'common.next': { en: 'Next', fr: 'Suivant' },
+  'common.back': { en: 'Back', fr: 'Retour' },
+  'common.unknownArtist': { en: 'Unknown artist', fr: 'Artiste inconnu' },
+  'common.playlist': { en: 'Playlist', fr: 'Playlist' },
+  'common.albums': { en: 'Albums', fr: 'Albums' },
+  'common.artists': { en: 'Artists', fr: 'Artistes' },
+  'common.tracks': { en: 'Tracks', fr: 'Morceaux' },
+  'common.all': { en: 'All', fr: 'Tout' },
+  'common.refresh': { en: 'Refresh', fr: 'Rafraîchir' },
+  'common.browseLibrary': { en: 'Browse library', fr: 'Parcourir la bibliothèque' },
+
+  // Application shell
+  'app.loading': { en: 'Loading 7MI…', fr: 'Chargement de 7MI…' },
+  'app.checkingSession': { en: 'Checking session…', fr: 'Vérification de la session…' },
+  'app.coreUnreachable': { en: 'Unable to reach Core', fr: 'Connexion au Core impossible' },
+  'app.coreUnreachableHint': {
+    en: 'Check that Core is running and the network is available, then try again.',
+    fr: 'Vérifiez que le Core est démarré et que le réseau répond, puis réessayez.',
+  },
+  'app.unavailable': { en: '7MI is unreachable', fr: '7MI n’est pas joignable' },
+  'app.configUnavailable': { en: 'Configuration unavailable', fr: 'Configuration indisponible' },
+  'app.notFoundTitle': { en: 'Page not found', fr: 'Page introuvable' },
+  'app.notFoundText': {
+    en: 'This address does not match any section of 7MI. Go back to the home page to keep listening.',
+    fr: 'Cette adresse ne correspond à aucune section de 7MI. Revenez à l’accueil pour continuer votre écoute.',
+  },
+  'app.backHome': { en: 'Back to home', fr: 'Retour à l’accueil' },
+  'app.navigation': { en: 'Navigation', fr: 'Navigation' },
+  'app.closeNavigation': { en: 'Close navigation', fr: 'Fermer la navigation' },
+  'app.footer': {
+    en: '7MI · Phase 1 · Authentication and music',
+    fr: '7MI · Phase 1 · Authentification et musique',
+  },
+
+  // Sidebar
+  'sidebar.tagline': { en: 'Personal music', fr: 'Musique personnelle' },
+  'sidebar.homeAria': { en: '7MI — Home', fr: '7MI — Accueil' },
+  'sidebar.listen': { en: 'Listen', fr: 'Écouter' },
+  'sidebar.account': { en: 'Account', fr: 'Compte' },
+  'nav.home': { en: 'Home', fr: 'Accueil' },
+  'nav.search': { en: 'Search', fr: 'Recherche' },
+  'nav.library': { en: 'Library', fr: 'Bibliothèque' },
+  'nav.favorites': { en: 'Favorites', fr: 'Favoris' },
+  'nav.playlists': { en: 'Playlists', fr: 'Playlists' },
+  'nav.queue': { en: 'Queue', fr: 'File d’attente' },
+  'nav.myAccount': { en: 'My account', fr: 'Mon compte' },
+  'nav.settings': { en: 'Settings', fr: 'Réglages' },
+  'nav.admin': { en: 'Administration', fr: 'Administration' },
+  'sidebar.roleMember': { en: 'member', fr: 'membre' },
+  'sidebar.logoutConfirm': {
+    en: 'Sign out and clear local data for this account?',
+    fr: 'Se déconnecter et effacer les données locales de ce compte ?',
+  },
+  'sidebar.logout': { en: 'Sign out', fr: 'Se déconnecter' },
+
+  // Topbar
+  'topbar.openNav': { en: 'Open navigation', fr: 'Ouvrir la navigation' },
+  'topbar.homeAria': { en: '7MI Home', fr: 'Accueil 7MI' },
+  'topbar.searchLabel': { en: 'Search the library', fr: 'Rechercher dans la bibliothèque' },
+  'topbar.searchPlaceholder': {
+    en: 'Search for an artist, album, or track…',
+    fr: 'Rechercher un artiste, un album, un morceau…',
+  },
+  'topbar.coreOffline': { en: 'Core offline', fr: 'Core hors ligne' },
+  'topbar.coreOnline': { en: 'Core online', fr: 'Core en ligne' },
+  'topbar.coreChecking': { en: 'Checking…', fr: 'Vérification…' },
+  'topbar.coreDegraded': { en: 'Core degraded', fr: 'Core dégradé' },
+  'topbar.healthTitle': {
+    en: 'Database: {database} · Navidrome: {navidrome} · Lidarr: {lidarr}',
+    fr: 'Base : {database} · Navidrome : {navidrome} · Lidarr : {lidarr}',
+  },
+  'topbar.refreshCore': { en: 'Refresh Core status', fr: 'Rafraîchir l’état du Core' },
+
+  // Feedback / forms / modal
+  'feedback.unknownError': { en: 'Unknown error', fr: 'Erreur inconnue' },
+  'feedback.loadFailed': { en: 'Unable to load this section', fr: 'Impossible de charger cette section' },
+  'feedback.navidromeMissingTitle': {
+    en: 'Navidrome is not configured yet',
+    fr: 'Navidrome n’est pas encore configuré',
+  },
+  'feedback.navidromeMissingText': {
+    en: 'Set NAVIDROME_URL, NAVIDROME_SERVICE_USERNAME and NAVIDROME_SERVICE_PASSWORD in .env, then restart Core. The service account is verified and encrypted at startup.',
+    fr: 'Renseignez NAVIDROME_URL, NAVIDROME_SERVICE_USERNAME et NAVIDROME_SERVICE_PASSWORD dans .env, puis redémarrez le Core. Le compte de service est vérifié et chiffré au démarrage.',
+  },
+  'form.unexpectedError': {
+    en: 'An unexpected error occurred.',
+    fr: 'Une erreur inattendue est survenue.',
+  },
+  'modal.closeWindow': { en: 'Close window', fr: 'Fermer la fenêtre' },
+
+  // Album / artist cards
+  'albumCard.trackCount.one': { en: '{count} track', fr: '{count} piste' },
+  'albumCard.trackCount.other': { en: '{count} tracks', fr: '{count} pistes' },
+  'albumCard.album': { en: 'Album', fr: 'Album' },
+  'artistCard.albumCount.one': { en: '{count} album', fr: '{count} album' },
+  'artistCard.albumCount.other': { en: '{count} albums', fr: '{count} albums' },
+
+  // Favorite / rating / add to playlist
+  'favorite.remove': { en: 'Remove from favorites', fr: 'Retirer des favoris' },
+  'favorite.add': { en: 'Add to favorites', fr: 'Ajouter aux favoris' },
+  'favorite.error': { en: 'Favorites error', fr: 'Erreur favoris' },
+  'rating.error': {
+    en: 'Error while saving rating',
+    fr: 'Erreur lors de l’enregistrement de la note',
+  },
+  'rating.title': { en: 'Rating: {rating}/5', fr: 'Note : {rating}/5' },
+  'rating.starAria.one': { en: '{count} star', fr: '{count} étoile' },
+  'rating.starAria.other': { en: '{count} stars', fr: '{count} étoiles' },
+  'addToPlaylist.button': { en: 'Add to a playlist', fr: 'Ajouter à une playlist' },
+  'addToPlaylist.heading': { en: 'Add to…', fr: 'Ajouter à…' },
+  'addToPlaylist.empty': { en: 'No playlists', fr: 'Aucune playlist' },
+  'addToPlaylist.newPrompt': { en: 'New playlist name', fr: 'Nom de la nouvelle playlist' },
+  'addToPlaylist.new': { en: 'New playlist…', fr: 'Nouvelle playlist…' },
+  'addToPlaylist.error': { en: 'Error while adding', fr: 'Erreur lors de l’ajout' },
+
+  // Track list
+  'trackList.playAria': { en: 'Play {title}', fr: 'Lire {title}' },
+  'trackList.moveUpAria': { en: 'Move track up', fr: 'Monter la piste' },
+  'trackList.moveUp': { en: 'Move up', fr: 'Monter' },
+  'trackList.moveDownAria': { en: 'Move track down', fr: 'Descendre la piste' },
+  'trackList.moveDown': { en: 'Move down', fr: 'Descendre' },
+  'trackList.removeAria': {
+    en: 'Remove {title} from playlist',
+    fr: 'Retirer {title} de la playlist',
+  },
+  'trackList.remove': { en: 'Remove from playlist', fr: 'Retirer de la playlist' },
+
+  // Player bar
+  'player.noTrack': { en: 'Nothing playing', fr: 'Aucune lecture en cours' },
+  'player.noTrackHint': {
+    en: 'Pick a track from the library to start the queue.',
+    fr: 'Choisissez un morceau dans la bibliothèque pour lancer la file d’attente.',
+  },
+  'player.previous': { en: 'Previous track', fr: 'Piste précédente' },
+  'player.next': { en: 'Next track', fr: 'Piste suivante' },
+  'player.play': { en: 'Play', fr: 'Lecture' },
+  'player.pause': { en: 'Pause', fr: 'Pause' },
+  'player.seekPosition': { en: 'Playback position', fr: 'Position de lecture' },
+  'player.mute': { en: 'Mute', fr: 'Couper le son' },
+  'player.unmute': { en: 'Unmute', fr: 'Rétablir le son' },
+  'player.volume': { en: 'Volume', fr: 'Volume' },
+  'player.queueAria': { en: 'Queue ({count})', fr: 'File d’attente ({count})' },
+  'player.queue': { en: 'Queue', fr: 'File d’attente' },
+
+  // Auth screens
+  'auth.tagline': { en: 'Personal music', fr: 'Musique personnelle' },
+  'auth.phaseOne': {
+    en: 'PHASE 1 · MULTI-USER MUSIC',
+    fr: 'PHASE 1 · MUSIQUE MULTI-UTILISATEURS',
+  },
+  'auth.statusInstall': { en: 'INSTALL', fr: 'INSTALL' },
+  'auth.statusLocked': { en: 'LOCKED', fr: 'LOCKED' },
+  'auth.statusUpdate': { en: 'UPDATE', fr: 'UPDATE' },
+  'auth.headUnit': { en: '7MI · Head unit', fr: '7MI · Head unit' },
+  'auth.noAccount': { en: 'No account configured', fr: 'Aucun compte configuré' },
+  'auth.sessionRequired': { en: 'Session required', fr: 'Session requise' },
+  'auth.tempPassword': { en: 'Temporary password', fr: 'Mot de passe temporaire' },
+  'auth.navidromeService': {
+    en: 'Navidrome · encrypted service account',
+    fr: 'Navidrome · compte de service chiffré',
+  },
+  'auth.featureLocalAccounts': { en: 'Local Argon2id accounts', fr: 'Comptes locaux Argon2id' },
+  'auth.featureLocalAccountsDetail': {
+    en: 'Opaque sessions: httpOnly cookie in the PWA, Bearer token for Tauri.',
+    fr: 'Sessions opaques : cookie httpOnly en PWA, jeton Bearer pour Tauri.',
+  },
+  'auth.featureNavidrome': {
+    en: 'Navidrome behind a service account',
+    fr: 'Navidrome derrière un compte de service',
+  },
+  'auth.featureNavidromeDetail': {
+    en: 'AES-256-GCM encrypted token, never exposed to the client.',
+    fr: 'Jeton chiffré AES-256-GCM, jamais exposé au client.',
+  },
+  'auth.featureIsolation': {
+    en: 'Per-user isolated data',
+    fr: 'Données isolées par utilisateur',
+  },
+  'auth.featureIsolationDetail': {
+    en: 'Favorites, ratings, playlists, history and preferences.',
+    fr: 'Favoris, notes, playlists, historique et préférences.',
+  },
+  'auth.footerPhase': { en: 'PHASE 1 · MUSIC MVP', fr: 'PHASE 1 · MVP MUSIQUE' },
+  'auth.modeSetupKicker': { en: 'Setup', fr: 'Initialisation' },
+  'auth.modeSetupTitle': { en: 'First-time setup.', fr: 'Première mise en route.' },
+  'auth.modeSetupText': {
+    en: 'Create the administrator account using the setup token provided in APP_SETUP_TOKEN. This step can only be done once.',
+    fr: 'Créez le compte administrateur avec le jeton de setup fourni dans APP_SETUP_TOKEN. Cette étape ne peut être effectuée qu’une seule fois.',
+  },
+  'auth.modeLoginKicker': { en: 'Sign in', fr: 'Connexion' },
+  'auth.modeLoginTitle': { en: 'Welcome back.', fr: 'Bon retour au volant.' },
+  'auth.modeLoginText': {
+    en: 'Sign in with your 7MI account — not your Navidrome account. Your favorites, playlists and preferences follow your account.',
+    fr: 'Connectez-vous avec votre compte 7MI — pas votre compte Navidrome. Vos favoris, playlists et préférences suivent votre compte.',
+  },
+  'auth.modePasswordKicker': { en: 'Account security', fr: 'Sécurité du compte' },
+  'auth.modePasswordTitle': {
+    en: 'Choose a new password.',
+    fr: 'Choisissez un nouveau mot de passe.',
+  },
+  'auth.modePasswordText': {
+    en: 'A temporary password was set by an administrator. Change it now to continue.',
+    fr: 'Un mot de passe temporaire a été défini par un administrateur. Changez-le maintenant pour continuer.',
+  },
+  'auth.passwordMinError': {
+    en: 'The password must contain at least 8 characters.',
+    fr: 'Le mot de passe doit contenir au moins 8 caractères.',
+  },
+  'auth.passwordMismatch': {
+    en: 'The two passwords do not match.',
+    fr: 'Les deux mots de passe ne correspondent pas.',
+  },
+  'auth.passwordSameAsCurrent': {
+    en: 'The new password must be different from the current password.',
+    fr: 'Le nouveau mot de passe doit être différent du mot de passe actuel.',
+  },
+  'auth.passwordMinNewError': {
+    en: 'The new password must contain at least 8 characters.',
+    fr: 'Le nouveau mot de passe doit contenir au moins 8 caractères.',
+  },
+  'auth.setupTitle': { en: 'Create the administrator account', fr: 'Créer le compte administrateur' },
+  'auth.setupSubtitle': {
+    en: 'This account controls Core and gives access to the admin console.',
+    fr: 'Ce compte pilote le Core et donne accès à la console d’administration.',
+  },
+  'auth.setupTokenHint': {
+    en: 'Provided by the server administrator (APP_SETUP_TOKEN).',
+    fr: 'Fourni par l’administrateur du serveur (APP_SETUP_TOKEN).',
+  },
+  'auth.setupFooter': {
+    en: 'The setup token is the APP_SETUP_TOKEN variable from Core. Once this form is submitted, the setup endpoint is disabled.',
+    fr: 'Le jeton de setup correspond à la variable APP_SETUP_TOKEN du Core. Une fois ce formulaire validé, l’endpoint d’initialisation est désactivé.',
+  },
+  'auth.setupTokenLabel': { en: 'Setup token', fr: 'Jeton de setup' },
+  'auth.secretTokenPlaceholder': { en: 'Secret token', fr: 'Jeton secret' },
+  'auth.username': { en: 'Username', fr: 'Nom d’utilisateur' },
+  'auth.displayName': { en: 'Display name', fr: 'Nom affiché' },
+  'auth.optional': { en: 'Optional', fr: 'Optionnel' },
+  'auth.adminPlaceholder': { en: 'Administrator', fr: 'Administrateur' },
+  'auth.password': { en: 'Password', fr: 'Mot de passe' },
+  'auth.passwordHint': { en: 'At least 8 characters.', fr: '8 caractères minimum.' },
+  'auth.confirm': { en: 'Confirmation', fr: 'Confirmation' },
+  'auth.createAccount': { en: 'Create account and sign in', fr: 'Créer le compte et se connecter' },
+  'auth.setupCreatedLoginFailed': {
+    en: 'The administrator account was created, but automatic sign-in failed. Reload the page to sign in.',
+    fr: 'Le compte administrateur a été créé, mais la connexion automatique a échoué. Rechargez la page pour vous connecter.',
+  },
+  'auth.loginTitle': { en: 'Sign in', fr: 'Connexion' },
+  'auth.loginSubtitle': {
+    en: 'Access your music library and playlists.',
+    fr: 'Accédez à votre bibliothèque musicale et à vos playlists.',
+  },
+  'auth.invalidCredentials': {
+    en: 'Invalid credentials or disabled account.',
+    fr: 'Identifiants invalides ou compte désactivé.',
+  },
+  'auth.secureSession': {
+    en: 'Session secured by an httpOnly cookie (PWA) or Bearer token (Tauri).',
+    fr: 'Session sécurisée par cookie httpOnly (PWA) ou jeton Bearer (Tauri).',
+  },
+  'auth.accountsByAdmin': {
+    en: 'Accounts are created by an administrator from the admin console.',
+    fr: 'Les comptes sont créés par un administrateur depuis la console d’administration.',
+  },
+  'auth.usernamePlaceholder': { en: 'your-username', fr: 'votre-identifiant' },
+  'auth.signIn': { en: 'Sign in', fr: 'Se connecter' },
+  'auth.changePasswordTitle': { en: 'New password', fr: 'Nouveau mot de passe' },
+  'auth.changePasswordSubtitle': {
+    en: 'Account @{username}. This change is required before you can access music.',
+    fr: 'Compte @{username}. Ce changement est obligatoire avant d’accéder à la musique.',
+  },
+  'auth.otherSessionsRevoked': {
+    en: 'Other sessions for this account will be revoked.',
+    fr: 'Les autres sessions de ce compte seront révoquées.',
+  },
+  'auth.currentTempPassword': { en: 'Current password (temporary)', fr: 'Mot de passe actuel (temporaire)' },
+  'auth.newPassword': { en: 'New password', fr: 'Nouveau mot de passe' },
+  'auth.newPasswordPlaceholder': { en: 'Min. 8 characters', fr: '8 caractères min.' },
+  'auth.passwordHashedNotice': {
+    en: 'The password is hashed with Argon2id in Core and is never stored in plain text.',
+    fr: 'Le mot de passe est haché avec Argon2id côté Core et n’est jamais stocké en clair.',
+  },
+  'auth.savePassword': { en: 'Save password', fr: 'Enregistrer le mot de passe' },
+
+  // Home
+  'home.greeting.night': { en: 'Good night', fr: 'Bonne nuit' },
+  'home.greeting.morning': { en: 'Good morning', fr: 'Bonjour' },
+  'home.greeting.afternoon': { en: 'Good afternoon', fr: 'Bon après-midi' },
+  'home.greeting.evening': { en: 'Good evening', fr: 'Bonsoir' },
+  'home.intro': {
+    en: 'Find your recent listens, new library additions and favorites. Music is served by Core through the Navidrome service account.',
+    fr: 'Retrouvez vos écoutes récentes, les nouveautés de la bibliothèque et vos favoris. La musique est servie par le Core via le compte de service Navidrome.',
+  },
+  'home.exploreLibrary': { en: 'Explore the library', fr: 'Explorer la bibliothèque' },
+  'home.search': { en: 'Search', fr: 'Rechercher' },
+  'home.phaseMvp': { en: 'Phase 1 · Music MVP', fr: 'Phase 1 · MVP musique' },
+  'home.favoritesCount.one': { en: '{count} favorite saved', fr: '{count} favori enregistré' },
+  'home.favoritesCount.other': { en: '{count} favorites saved', fr: '{count} favoris enregistrés' },
+  'home.favoritesLoading': { en: 'Loading favorites…', fr: 'Chargement des favoris…' },
+  'home.loadingHome': { en: 'Loading your home…', fr: 'Chargement de votre accueil…' },
+  'home.resume': { en: 'Resume', fr: 'Reprendre' },
+  'home.recentlyPlayed': { en: 'Recently played', fr: 'Écoutés récemment' },
+  'home.yourFavorites': { en: 'Your favorites', fr: 'Vos favoris' },
+  'home.library': { en: 'Library', fr: 'Bibliothèque' },
+  'home.newReleases': { en: 'New additions', fr: 'Nouveautés' },
+  'home.viewAll': { en: 'View all', fr: 'Tout voir' },
+  'home.noAlbumsTitle': { en: 'No albums in the library', fr: 'Aucun album dans la bibliothèque' },
+  'home.noAlbumsDescription': {
+    en: 'Add music to Navidrome and run a scan to see it appear here.',
+    fr: 'Ajoutez de la musique dans Navidrome puis lancez un scan pour la voir apparaître ici.',
+  },
+  'home.yourClassics': { en: 'Your classics', fr: 'Vos classiques' },
+  'home.playedOften': { en: 'Frequently played', fr: 'Écoutés souvent' },
+  'home.yourCollection': { en: 'Your collection', fr: 'Votre collection' },
+  'home.favorites': { en: 'Favorites', fr: 'Favoris' },
+  'home.allFavorites': { en: 'All favorites', fr: 'Tous les favoris' },
+  'home.noFavoritesTitle': { en: 'No favorites yet', fr: 'Aucun favori pour le moment' },
+  'home.noFavoritesDescription': {
+    en: 'Tap the heart on a track, album or artist to find it here. Favorites belong to your account.',
+    fr: 'Touchez le cœur sur un morceau, un album ou un artiste pour le retrouver ici. Les favoris sont propres à votre compte.',
+  },
+
+  // Search
+  'search.eyebrow': { en: 'Search', fr: 'Recherche' },
+  'search.title': { en: 'Find a sound', fr: 'Trouver un son' },
+  'search.subtitle': {
+    en: 'Local search in Navidrome via search3. Remote albums (MusicBrainz / Lidarr) are coming in Phase 4.',
+    fr: 'Recherche locale dans Navidrome via search3. Les albums distants (MusicBrainz / Lidarr) arriveront en Phase 4.',
+  },
+  'search.placeholder': { en: 'Artist, album, track…', fr: 'Artiste, album, morceau…' },
+  'search.aria': { en: 'Search term', fr: 'Terme de recherche' },
+  'search.submit': { en: 'Search', fr: 'Rechercher' },
+  'search.emptyTitle': { en: 'What do you want to listen to?', fr: 'Que voulez-vous écouter ?' },
+  'search.emptyDescription': {
+    en: 'Enter the name of an artist, album or track. Search is case-insensitive and limited to 100 characters.',
+    fr: 'Saisissez le nom d’un artiste, d’un album ou d’un morceau. La recherche est insensible à la casse et limitée à 100 caractères.',
+  },
+  'search.searching': { en: 'Searching for “{query}”…', fr: 'Recherche de « {query} »…' },
+  'search.results.one': { en: '{count} local result for', fr: '{count} résultat local pour' },
+  'search.results.other': { en: '{count} local results for', fr: '{count} résultats locaux pour' },
+  'search.noResultsTitle': {
+    en: 'No results in the library',
+    fr: 'Aucun résultat dans la bibliothèque',
+  },
+  'search.noResultsDescription': {
+    en: 'Check the spelling or try another title. Remote MusicBrainz / Lidarr search will be available in Phase 4.',
+    fr: 'Vérifiez l’orthographe ou essayez un autre titre. La recherche distante MusicBrainz / Lidarr sera disponible en Phase 4.',
+  },
+  'search.categoryEmptyTitle': {
+    en: 'No results in this category',
+    fr: 'Aucun résultat dans cette catégorie',
+  },
+  'search.categoryEmptyDescription': {
+    en: 'Try the “All” tab or adjust your search.',
+    fr: 'Essayez l’onglet « Tout » ou modifiez votre recherche.',
+  },
+  'search.remoteTitle': { en: 'Remote search — Phase 4', fr: 'Recherche distante — Phase 4' },
+  'search.remoteFound.one': {
+    en: '{count} remote album found.',
+    fr: '{count} album distant trouvé.',
+  },
+  'search.remoteFound.other': {
+    en: '{count} remote albums found.',
+    fr: '{count} albums distants trouvés.',
+  },
+  'search.remoteNotConnected': {
+    en: 'MusicBrainz and Lidarr are not connected yet: search only covers your local library. Listen / Request buttons will arrive with album requests.',
+    fr: 'MusicBrainz et Lidarr ne sont pas encore branchés : la recherche couvre uniquement votre bibliothèque locale. Les boutons Listen / Request arriveront avec les demandes d’albums.',
+  },
+
+  // Library
+  'library.sortBy': { en: 'Sort by', fr: 'Trier par' },
+  'library.sort.newest': { en: 'Recently added', fr: 'Ajouts récents' },
+  'library.sort.frequent': { en: 'Most played', fr: 'Les plus écoutés' },
+  'library.sort.albumAZ': { en: 'Albums A → Z', fr: 'Albums A → Z' },
+  'library.sort.artist': { en: 'By artist', fr: 'Par artiste' },
+  'library.sort.random': { en: 'Random', fr: 'Aléatoire' },
+  'library.loadingAlbums': { en: 'Loading albums…', fr: 'Chargement des albums…' },
+  'library.noAlbumsTitle': { en: 'No albums', fr: 'Aucun album' },
+  'library.noAlbumsDescription': {
+    en: 'The Navidrome library is empty or no album matches this sort order.',
+    fr: 'La bibliothèque Navidrome est vide ou aucun album ne correspond à ce classement.',
+  },
+  'library.page': { en: 'Page {page} · {count} album(s)', fr: 'Page {page} · {count} album(s)' },
+  'library.loadingArtists': { en: 'Loading artists…', fr: 'Chargement des artistes…' },
+  'library.filterArtists': { en: 'Filter artists…', fr: 'Filtrer les artistes…' },
+  'library.noArtistMatch': { en: 'No matching artists', fr: 'Aucun artiste ne correspond' },
+  'library.noArtists': { en: 'No artists', fr: 'Aucun artiste' },
+  'library.artistsEmptyDescription': {
+    en: 'Artists referenced in Navidrome will appear here.',
+    fr: 'Les artistes référencés dans Navidrome apparaîtront ici.',
+  },
+  'library.loadingGenres': { en: 'Loading genres…', fr: 'Chargement des genres…' },
+  'library.filterGenres': { en: 'Filter genres…', fr: 'Filtrer les genres…' },
+  'library.noGenreMatch': { en: 'No matching genres', fr: 'Aucun genre ne correspond' },
+  'library.noGenres': { en: 'No genres', fr: 'Aucun genre' },
+  'library.genresEmptyDescription': {
+    en: 'Genres come from the tags in your Navidrome library.',
+    fr: 'Les genres sont fournis par les tags de votre bibliothèque Navidrome.',
+  },
+  'library.genreTrackCount.one': { en: '{count} track', fr: '{count} morceau' },
+  'library.genreTrackCount.other': { en: '{count} tracks', fr: '{count} morceaux' },
+  'library.genreAlbumCount.one': { en: '{count} album', fr: '{count} album' },
+  'library.genreAlbumCount.other': { en: '{count} albums', fr: '{count} albums' },
+  'library.eyebrow': { en: 'Library', fr: 'Bibliothèque' },
+  'library.title': { en: 'Your music', fr: 'Votre musique' },
+  'library.subtitle': {
+    en: 'Albums, artists and genres exposed by Navidrome through the Core OpenSubsonic proxy.',
+    fr: 'Albums, artistes et genres exposés par Navidrome via le proxy OpenSubsonic du Core.',
+  },
+  'library.sharedCatalog': { en: 'Shared catalog', fr: 'Catalogue partagé' },
+
+  // Favorites
+  'favorites.eyebrow': { en: 'Your collection', fr: 'Votre collection' },
+  'favorites.title': { en: 'Favorites', fr: 'Favoris' },
+  'favorites.subtitle': {
+    en: 'The tracks, albums and artists you have marked with a heart. This list belongs to your account.',
+    fr: 'Les morceaux, albums et artistes que vous avez marqués d’un cœur. Cette liste est propre à votre compte.',
+  },
+  'favorites.playTracks': { en: 'Play tracks', fr: 'Lire les morceaux' },
+  'favorites.emptyTitle': { en: 'No favorites yet', fr: 'Aucun favori pour le moment' },
+  'favorites.emptyDescription': {
+    en: 'Tap the heart on a track, album or artist to find it here.',
+    fr: 'Touchez le cœur sur un morceau, un album ou un artiste pour le retrouver ici.',
+  },
+
+  // Album
+  'album.artworkAlt': { en: 'Artwork for {name}', fr: 'Pochette de {name}' },
+  'album.loading': { en: 'Loading album…', fr: 'Chargement de l’album…' },
+  'album.eyebrow': { en: 'Album', fr: 'Album' },
+  'album.trackCount.one': { en: '{count} track', fr: '{count} piste' },
+  'album.trackCount.other': { en: '{count} tracks', fr: '{count} pistes' },
+  'album.playAlbum': { en: 'Play album', fr: 'Lire l’album' },
+  'album.shuffle': { en: 'Shuffle', fr: 'Aléatoire' },
+  'album.tracks': { en: 'Tracks', fr: 'Pistes' },
+  'album.noTracksTitle': { en: 'No playable tracks', fr: 'Aucune piste lisible' },
+  'album.noTracksDescription': {
+    en: 'Navidrome returned no tracks for this album.',
+    fr: 'Navidrome n’a retourné aucune piste pour cet album.',
+  },
+
+  // Artist
+  'artist.portraitAlt': { en: 'Portrait of {name}', fr: 'Portrait de {name}' },
+  'artist.loading': { en: 'Loading artist…', fr: 'Chargement de l’artiste…' },
+  'artist.eyebrow': { en: 'Artist', fr: 'Artiste' },
+  'artist.albumCountLibrary.one': {
+    en: '{count} album in the library',
+    fr: '{count} album dans la bibliothèque',
+  },
+  'artist.albumCountLibrary.other': {
+    en: '{count} albums in the library',
+    fr: '{count} albums dans la bibliothèque',
+  },
+  'artist.discography': { en: 'Discography', fr: 'Discographie' },
+  'artist.noAlbumsTitle': { en: 'No albums', fr: 'Aucun album' },
+  'artist.noAlbumsDescription': {
+    en: 'No albums by this artist are referenced in Navidrome.',
+    fr: 'Aucun album de cet artiste n’est référencé dans Navidrome.',
+  },
+
+  // Playlists
+  'playlists.eyebrow': { en: 'Your collection', fr: 'Votre collection' },
+  'playlists.title': { en: 'Playlists', fr: 'Playlists' },
+  'playlists.subtitle': {
+    en: 'Your personal lists, in a custom order. They are hidden from other accounts.',
+    fr: 'Vos listes personnelles, avec un ordre sur mesure. Elles sont invisibles aux autres comptes.',
+  },
+  'playlists.new': { en: 'New playlist', fr: 'Nouvelle playlist' },
+  'playlists.loading': { en: 'Loading playlists…', fr: 'Chargement des playlists…' },
+  'playlists.emptyTitle': { en: 'No playlists', fr: 'Aucune playlist' },
+  'playlists.emptyDescription': {
+    en: 'Create a playlist, then add tracks from the library, your favorites or the queue.',
+    fr: 'Créez une playlist puis ajoutez-y des morceaux depuis la bibliothèque, vos favoris ou la file d’attente.',
+  },
+  'playlists.createFirst': { en: 'Create my first playlist', fr: 'Créer ma première playlist' },
+  'playlists.trackCount.one': { en: '{count} track', fr: '{count} morceau' },
+  'playlists.trackCount.other': { en: '{count} tracks', fr: '{count} morceaux' },
+  'playlists.updated': { en: 'updated {time}', fr: 'modifiée {time}' },
+  'playlists.noDescription': { en: 'No description', fr: 'Sans description' },
+  'playlists.modalTitle': { en: 'New playlist', fr: 'Nouvelle playlist' },
+  'playlists.modalDescription': {
+    en: 'Give it a name; you can add tracks right after.',
+    fr: 'Donnez-lui un nom ; vous pourrez ajouter des morceaux juste après.',
+  },
+  'playlists.create': { en: 'Create', fr: 'Créer' },
+  'playlists.name': { en: 'Name', fr: 'Nom' },
+  'playlists.namePlaceholder': { en: 'Evening drive', fr: 'Route du soir' },
+  'playlists.description': { en: 'Description', fr: 'Description' },
+  'playlists.descriptionHint': {
+    en: 'Optional, 500 characters max.',
+    fr: 'Optionnelle, 500 caractères maximum.',
+  },
+  'playlists.descriptionPlaceholder': {
+    en: 'For highway drives…',
+    fr: 'Pour les trajets sur l’autoroute…',
+  },
+
+  // Playlist detail
+  'playlist.edit': { en: 'Edit', fr: 'Modifier' },
+  'playlist.delete': { en: 'Delete', fr: 'Supprimer' },
+  'playlist.deleteConfirm': {
+    en: 'Permanently delete the playlist “{name}”? Tracks will not be removed from the library.',
+    fr: 'Supprimer définitivement la playlist « {name} » ? Les morceaux ne seront pas supprimés de la bibliothèque.',
+  },
+  'playlist.loading': { en: 'Loading playlist…', fr: 'Chargement de la playlist…' },
+  'playlist.trackCount.one': { en: '{count} track', fr: '{count} morceau' },
+  'playlist.trackCount.other': { en: '{count} tracks', fr: '{count} morceaux' },
+  'playlist.play': { en: 'Play', fr: 'Lire' },
+  'playlist.shuffle': { en: 'Shuffle', fr: 'Aléatoire' },
+  'playlist.navidromeUnavailable': {
+    en: 'Navidrome is temporarily unavailable: only the track IDs in this playlist can be shown. Try again when the service is back.',
+    fr: 'Navidrome est momentanément indisponible : seuls les identifiants des morceaux de cette playlist peuvent être affichés. Réessayez quand le service est rétabli.',
+  },
+  'playlist.tracksNotFoundTitle': { en: 'Tracks not found', fr: 'Morceaux introuvables' },
+  'playlist.emptyTitle': { en: 'Empty playlist', fr: 'Playlist vide' },
+  'playlist.tracksNotFoundDescription': {
+    en: 'The tracks in this playlist are no longer available in Navidrome.',
+    fr: 'Les morceaux de cette playlist ne sont plus disponibles dans Navidrome.',
+  },
+  'playlist.emptyDescription': {
+    en: 'Add tracks from the library, your favorites or the queue with the “Add to a playlist” button.',
+    fr: 'Ajoutez des morceaux depuis la bibliothèque, vos favoris ou la file d’attente avec le bouton « Ajouter à une playlist ».',
+  },
+  'playlist.reorderUnavailable': {
+    en: 'The order cannot be changed until all tracks are resolved.',
+    fr: 'L’ordre ne peut pas être modifié tant que certains morceaux ne sont pas résolus.',
+  },
+  'playlist.editTitle': { en: 'Edit playlist', fr: 'Modifier la playlist' },
+  'playlist.descriptionHintEdit': {
+    en: 'Leave empty to remove the description.',
+    fr: 'Laissez vide pour retirer la description.',
+  },
+
+  // Queue
+  'queue.eyebrow': { en: 'Playback', fr: 'Lecture' },
+  'queue.title': { en: 'Queue', fr: 'File d’attente' },
+  'queue.subtitle': {
+    en: 'Tracks waiting to play in this session. Clearing the queue stops playback.',
+    fr: 'Les morceaux en attente de lecture dans cette session. Vider la file arrête la lecture en cours.',
+  },
+  'queue.clearConfirm': { en: 'Clear the entire queue?', fr: 'Vider toute la file d’attente ?' },
+  'queue.clear': { en: 'Clear queue', fr: 'Vider la file' },
+  'queue.emptyTitle': { en: 'The queue is empty', fr: 'La file d’attente est vide' },
+  'queue.emptyDescription': {
+    en: 'Play an album, playlist or favorite to fill the queue.',
+    fr: 'Lancez un album, une playlist ou un favori pour remplir la file de lecture.',
+  },
+  'queue.nowPlaying': { en: 'Now playing', fr: 'En lecture' },
+  'queue.removeAria': { en: 'Remove {title} from queue', fr: 'Retirer {title} de la file' },
+  'queue.remove': { en: 'Remove from queue', fr: 'Retirer de la file' },
+
+  // Account
+  'account.historyLoading': { en: 'Loading history…', fr: 'Chargement de l’historique…' },
+  'account.historyError': {
+    en: 'Unable to load your listening history right now.',
+    fr: 'Impossible de charger l’historique d’écoute pour le moment.',
+  },
+  'account.historyEmptyTitle': {
+    en: 'No listening history yet',
+    fr: 'Aucune écoute enregistrée',
+  },
+  'account.historyEmptyDescription': {
+    en: 'Tracks listened to at least halfway (or for 4 minutes) appear here.',
+    fr: 'Les morceaux écoutés au moins à moitié (ou 4 minutes) apparaissent ici.',
+  },
+  'account.trackFallback': { en: 'Track', fr: 'Morceau' },
+  'account.eyebrow': { en: 'Account', fr: 'Compte' },
+  'account.title': { en: 'My account', fr: 'Mon compte' },
+  'account.subtitle': {
+    en: 'Your details, password and listening history. Each 7MI account has its own favorites, ratings and playlists.',
+    fr: 'Vos informations, votre mot de passe et l’historique de vos écoutes. Chaque compte 7MI possède ses propres favoris, notes et playlists.',
+  },
+  'account.role': { en: 'Role', fr: 'Rôle' },
+  'account.admin': { en: 'Administrator', fr: 'Administrateur' },
+  'account.member': { en: 'Member', fr: 'Membre' },
+  'account.created': { en: 'Account created', fr: 'Compte créé' },
+  'account.lastLogin': { en: 'Last sign-in', fr: 'Dernière connexion' },
+  'account.identifier': { en: 'Identifier', fr: 'Identifiant' },
+  'account.secureSession': { en: 'Secure session', fr: 'Session sécurisée' },
+  'account.secureSessionText': {
+    en: 'The PWA uses an httpOnly, SameSite=Lax cookie. Signing out revokes the session in Core and clears local data for this account.',
+    fr: 'La PWA utilise un cookie httpOnly et SameSite=Lax. Se déconnecter révoque la session côté Core et efface les données locales de ce compte.',
+  },
+  'account.changePassword': { en: 'Change password', fr: 'Changer de mot de passe' },
+  'account.currentPassword': { en: 'Current password', fr: 'Mot de passe actuel' },
+  'account.newPassword': { en: 'New password', fr: 'Nouveau mot de passe' },
+  'account.passwordUpdated': {
+    en: 'Password updated. Other sessions for this account have been revoked.',
+    fr: 'Mot de passe mis à jour. Les autres sessions de ce compte ont été révoquées.',
+  },
+  'account.updatePassword': { en: 'Update password', fr: 'Mettre à jour le mot de passe' },
+  'account.recentHistory': { en: 'Recent history', fr: 'Historique récent' },
+
+  // Settings
+  'settings.quality.original.label': { en: 'Original', fr: 'Original' },
+  'settings.quality.original.detail': {
+    en: 'The file as-is, without transcoding (maximum quality).',
+    fr: 'Le fichier tel quel, sans transcodage (qualité maximale).',
+  },
+  'settings.quality.320.detail': { en: 'MP3 320 kbps transcode.', fr: 'Transcodage MP3 320 kbps.' },
+  'settings.quality.192.detail': {
+    en: 'MP3 192 kbps transcode, lighter.',
+    fr: 'Transcodage MP3 192 kbps, plus léger.',
+  },
+  'settings.quality.128.detail': {
+    en: 'MP3 128 kbps transcode, ideal on mobile networks.',
+    fr: 'Transcodage MP3 128 kbps, idéal en réseau mobile.',
+  },
+  'settings.eyebrow': { en: 'Preferences', fr: 'Préférences' },
+  'settings.title': { en: 'Playback settings', fr: 'Réglages de lecture' },
+  'settings.subtitle': {
+    en: 'These settings are saved to your 7MI account and apply to all your devices.',
+    fr: 'Ces réglages sont enregistrés sur votre compte 7MI et s’appliquent à tous vos appareils.',
+  },
+  'settings.saving': { en: 'Saving…', fr: 'Enregistrement…' },
+  'settings.saved': { en: 'Saved automatically', fr: 'Enregistré automatiquement' },
+  'settings.loading': { en: 'Loading preferences…', fr: 'Chargement des préférences…' },
+  'settings.loadError': { en: 'Unable to load your preferences.', fr: 'Impossible de charger vos préférences.' },
+  'settings.saveError': {
+    en: 'The last change could not be saved.',
+    fr: 'La dernière modification n’a pas pu être enregistrée.',
+  },
+  'settings.qualityHeading': { en: 'Playback quality', fr: 'Qualité de lecture' },
+  'settings.qualityDescription': {
+    en: 'Core asks Navidrome to transcode the stream on the fly. “Original” favors fidelity; lower bitrates save bandwidth.',
+    fr: 'Le Core demande à Navidrome de transcoder le flux à la volée. Le choix « Original » privilégie la fidélité ; les débits réduits économisent la bande passante.',
+  },
+  'settings.maxBitrate': { en: 'Maximum bitrate', fr: 'Débit maximal' },
+  'settings.historyHeading': { en: 'History and scrobbling', fr: 'Historique et scrobbling' },
+  'settings.historyDescription': {
+    en: 'When scrobbling is enabled, a track is recorded in your history and sent to Navidrome once half its duration is reached (4 minutes maximum).',
+    fr: 'Quand le scrobbling est activé, un morceau est enregistré dans votre historique et transmis à Navidrome dès que la moitié de sa durée est atteinte (4 minutes maximum).',
+  },
+  'settings.autoScrobble': { en: 'Automatic scrobbling', fr: 'Scrobbling automatique' },
+  'settings.autoScrobbleDetail': {
+    en: 'Record listens in my history.',
+    fr: 'Enregistrer les écoutes dans mon historique.',
+  },
+  'settings.languageHeading': { en: 'Language', fr: 'Langue' },
+  'settings.languageDescription': {
+    en: 'Choose the interface language. English is the default; French remains available as a secondary language.',
+    fr: 'Choisissez la langue de l’interface. L’anglais est la langue par défaut ; le français reste disponible comme langue secondaire.',
+  },
+  'settings.languageLabel': { en: 'Interface language', fr: 'Langue de l’interface' },
+  'settings.languageEnglish': { en: 'English', fr: 'Anglais' },
+  'settings.languageFrench': { en: 'French', fr: 'Français' },
+  'settings.comingSoon': { en: 'Coming soon', fr: 'À venir' },
+  'settings.comingSoonText': {
+    en: 'Synchronized lyrics, the equalizer and offline cache management will be added in later phases. Preferences are stored server-side in Core SQLite, with one key per user.',
+    fr: 'Les paroles synchronisées, l’égaliseur et la gestion du cache hors ligne seront ajoutés dans les phases ultérieures. Les préférences sont stockées côté Core dans SQLite, avec une clé par utilisateur.',
+  },
+
+  // Admin
+  'admin.tempPassword.title': { en: 'Temporary password', fr: 'Mot de passe temporaire' },
+  'admin.tempPassword.description': {
+    en: 'This password is shown only once. Share it with the user through a secure channel.',
+    fr: 'Ce mot de passe n’est affiché qu’une seule fois. Communiquez-le à l’utilisateur par un canal sûr.',
+  },
+  'admin.tempPassword.shared': {
+    en: 'I have shared the password',
+    fr: 'J’ai transmis le mot de passe',
+  },
+  'admin.tempPassword.accountNotice': {
+    en: 'Account @{username}. A password change will be required on first sign-in.',
+    fr: 'Compte @{username}. Le changement de mot de passe sera obligatoire à la première connexion.',
+  },
+  'admin.tempPassword.genericNotice': {
+    en: 'A password change will be required on next sign-in.',
+    fr: 'Le changement de mot de passe sera obligatoire à la prochaine connexion.',
+  },
+  'admin.tempPassword.copied': { en: 'Copied', fr: 'Copié' },
+  'admin.tempPassword.copy': { en: 'Copy', fr: 'Copier' },
+  'admin.createUser.title': { en: 'New user', fr: 'Nouvel utilisateur' },
+  'admin.createUser.description': {
+    en: 'Create a local account. Without a password, a temporary password is generated.',
+    fr: 'Créez un compte local. Sans mot de passe, un mot de passe temporaire est généré.',
+  },
+  'admin.createUser.submit': { en: 'Create account', fr: 'Créer le compte' },
+  'admin.usernameHint': {
+    en: '3 to 32 characters: letters, digits, . _ -',
+    fr: '3 à 32 caractères : lettres, chiffres, . _ -',
+  },
+  'admin.role': { en: 'Role', fr: 'Rôle' },
+  'admin.member': { en: 'Member', fr: 'Membre' },
+  'admin.administrator': { en: 'Administrator', fr: 'Administrateur' },
+  'admin.requestQuota': { en: 'Request quota', fr: 'Quota de demandes' },
+  'admin.requestQuotaHint': { en: 'Optional; empty = unlimited', fr: 'Optionnel ; vide = illimité' },
+  'admin.requestQuotaHintEdit': { en: 'Empty = unlimited', fr: 'Vide = illimité' },
+  'admin.unlimited': { en: 'Unlimited', fr: 'Illimité' },
+  'admin.initialPassword': { en: 'Initial password', fr: 'Mot de passe initial' },
+  'admin.initialPasswordHint': {
+    en: 'Leave empty to generate a temporary password (change required on sign-in).',
+    fr: 'Laissez vide pour générer un mot de passe temporaire (changement obligatoire à la connexion).',
+  },
+  'admin.passwordMinPlaceholder': { en: 'At least 8 characters', fr: '8 caractères minimum' },
+  'admin.passwordMinNotice': {
+    en: 'The password must contain at least 8 characters.',
+    fr: 'Le mot de passe doit contenir au moins 8 caractères.',
+  },
+  'admin.missingUser': { en: 'Missing user', fr: 'Utilisateur manquant' },
+  'admin.accountUpdated': { en: 'Account @{username} updated.', fr: 'Compte @{username} mis à jour.' },
+  'admin.editUserTitle': { en: 'Edit @{username}', fr: 'Modifier @{username}' },
+  'admin.editUserFallbackTitle': { en: 'Edit user', fr: 'Modifier l’utilisateur' },
+  'admin.displayNameHintEdit': {
+    en: 'Leave empty to remove the display name.',
+    fr: 'Laisser vide pour retirer le nom affiché.',
+  },
+  'admin.accountActive': { en: 'Active account', fr: 'Compte actif' },
+  'admin.accountActiveSelf': {
+    en: 'You cannot deactivate your own account.',
+    fr: 'Vous ne pouvez pas désactiver votre propre compte.',
+  },
+  'admin.accountActiveOther': {
+    en: 'A deactivated account can no longer sign in; its sessions are revoked.',
+    fr: 'Un compte désactivé ne peut plus se connecter ; ses sessions sont révoquées.',
+  },
+  'admin.resetPasswordSuccess': {
+    en: 'Password reset for @{username}.',
+    fr: 'Mot de passe réinitialisé pour @{username}.',
+  },
+  'admin.revokeSessionsSuccess.one': {
+    en: '{count} session revoked for @{username}.',
+    fr: '{count} session révoquée pour @{username}.',
+  },
+  'admin.revokeSessionsSuccess.other': {
+    en: '{count} sessions revoked for @{username}.',
+    fr: '{count} sessions révoquées pour @{username}.',
+  },
+  'admin.accountDeactivated': {
+    en: 'Account @{username} deactivated.',
+    fr: 'Compte @{username} désactivé.',
+  },
+  'admin.accountReactivated': {
+    en: 'Account @{username} reactivated.',
+    fr: 'Compte @{username} réactivé.',
+  },
+  'admin.accountDeleted': {
+    en: 'Account @{username} deleted (deactivated, sessions revoked).',
+    fr: 'Compte @{username} supprimé (désactivé, sessions révoquées).',
+  },
+  'admin.accountCreated': { en: 'Account @{username} created.', fr: 'Compte @{username} créé.' },
+  'admin.users.searchPlaceholder': {
+    en: 'Search by name or username…',
+    fr: 'Rechercher un nom ou un identifiant…',
+  },
+  'admin.users.searchAria': { en: 'Search for a user', fr: 'Rechercher un utilisateur' },
+  'admin.users.filterRole': { en: 'Filter by role', fr: 'Filtrer par rôle' },
+  'admin.users.allRoles': { en: 'All roles', fr: 'Tous les rôles' },
+  'admin.users.administrators': { en: 'Administrators', fr: 'Administrateurs' },
+  'admin.users.members': { en: 'Members', fr: 'Membres' },
+  'admin.users.filterStatus': { en: 'Filter by status', fr: 'Filtrer par statut' },
+  'admin.users.allStatuses': { en: 'All statuses', fr: 'Tous les statuts' },
+  'admin.users.activeStatus': { en: 'Active', fr: 'Actifs' },
+  'admin.users.inactiveStatus': { en: 'Inactive', fr: 'Inactifs' },
+  'admin.users.refreshAria': { en: 'Refresh users', fr: 'Rafraîchir les utilisateurs' },
+  'admin.users.refreshTitle': { en: 'Refresh', fr: 'Rafraîchir' },
+  'admin.users.new': { en: 'New user', fr: 'Nouvel utilisateur' },
+  'admin.users.closeNotice': { en: 'Close', fr: 'Fermer' },
+  'admin.users.loading': { en: 'Loading users…', fr: 'Chargement des utilisateurs…' },
+  'admin.users.emptyTitle': { en: 'No users found', fr: 'Aucun utilisateur trouvé' },
+  'admin.users.emptyDescription': {
+    en: 'Adjust your filters or create a new account.',
+    fr: 'Modifiez vos filtres ou créez un nouveau compte.',
+  },
+  'admin.users.you': { en: 'you', fr: 'vous' },
+  'admin.users.adminBadge': { en: 'admin', fr: 'admin' },
+  'admin.users.memberBadge': { en: 'member', fr: 'membre' },
+  'admin.users.activeBadge': { en: 'active', fr: 'actif' },
+  'admin.users.inactiveBadge': { en: 'inactive', fr: 'inactif' },
+  'admin.users.mustChangePassword': { en: 'password change due', fr: 'mdp à changer' },
+  'admin.users.meta': {
+    en: 'Created {created} · Last sign-in {lastLogin} · {sessions} active · {quota}',
+    fr: 'Créé {created} · Dernière connexion {lastLogin} · {sessions} active · {quota}',
+  },
+  'admin.users.metaNoQuota': {
+    en: 'Created {created} · Last sign-in {lastLogin} · {sessions} active',
+    fr: 'Créé {created} · Dernière connexion {lastLogin} · {sessions} active',
+  },
+  'admin.users.never': { en: 'never', fr: 'jamais' },
+  'admin.users.sessionCount.one': { en: '{count} session', fr: '{count} session' },
+  'admin.users.sessionCount.other': { en: '{count} sessions', fr: '{count} sessions' },
+  'admin.users.quota': { en: 'quota {quota}', fr: 'quota {quota}' },
+  'admin.users.edit': { en: 'Edit', fr: 'Modifier' },
+  'admin.users.resetPassword': { en: 'Reset password', fr: 'Réinitialiser MDP' },
+  'admin.users.revokeSessions': { en: 'Revoke sessions', fr: 'Révoquer sessions' },
+  'admin.users.deactivate': { en: 'Deactivate', fr: 'Désactiver' },
+  'admin.users.reactivate': { en: 'Reactivate', fr: 'Réactiver' },
+  'admin.users.delete': { en: 'Delete', fr: 'Supprimer' },
+  'admin.users.resetPasswordConfirm': {
+    en: 'Reset the password for @{username}? A temporary password will be generated and all their sessions will be revoked.',
+    fr: 'Réinitialiser le mot de passe de @{username} ? Un mot de passe temporaire sera généré et toutes ses sessions seront révoquées.',
+  },
+  'admin.users.revokeSessionsConfirm': {
+    en: 'Revoke all sessions for @{username}?',
+    fr: 'Révoquer toutes les sessions de @{username} ?',
+  },
+  'admin.users.deactivateTitleSelf': {
+    en: 'You cannot deactivate your own account',
+    fr: 'Impossible de désactiver votre propre compte',
+  },
+  'admin.users.deactivateConfirm': {
+    en: 'Deactivate account @{username}?',
+    fr: 'Désactiver le compte @{username} ?',
+  },
+  'admin.users.deleteTitleSelf': {
+    en: 'You cannot delete your own account',
+    fr: 'Impossible de supprimer votre propre compte',
+  },
+  'admin.users.deleteConfirm': {
+    en: 'Delete account @{username}? The account will be deactivated and its sessions revoked.',
+    fr: 'Supprimer le compte @{username} ? Le compte sera désactivé et ses sessions révoquées.',
+  },
+  'admin.sessions.revokedNotice': {
+    en: 'Session for @{username} revoked.',
+    fr: 'Session de @{username} révoquée.',
+  },
+  'admin.sessions.count.one': {
+    en: '{count} active session. Expired sessions are cleaned up automatically.',
+    fr: '{count} session active. Les sessions expirées sont nettoyées automatiquement.',
+  },
+  'admin.sessions.count.other': {
+    en: '{count} active sessions. Expired sessions are cleaned up automatically.',
+    fr: '{count} sessions actives. Les sessions expirées sont nettoyées automatiquement.',
+  },
+  'admin.sessions.loading': { en: 'Loading sessions…', fr: 'Chargement des sessions…' },
+  'admin.sessions.emptyTitle': { en: 'No active sessions', fr: 'Aucune session active' },
+  'admin.sessions.emptyDescription': {
+    en: 'Open sessions on the PWA or Tauri clients appear here.',
+    fr: 'Les sessions ouvertes sur la PWA ou les clients Tauri apparaissent ici.',
+  },
+  'admin.sessions.meta': {
+    en: 'Created {created} · Last activity {lastSeen} · Expires {expires}',
+    fr: 'Créée {created} · Dernière activité {lastSeen} · Expire {expires}',
+  },
+  'admin.sessions.unknownIp': { en: 'Unknown IP', fr: 'IP inconnue' },
+  'admin.sessions.unknownClient': { en: 'Unknown client', fr: 'Client inconnu' },
+  'admin.sessions.revoke': { en: 'Revoke', fr: 'Révoquer' },
+  'admin.sessions.revokeConfirm': {
+    en: 'Revoke the session for @{username}?',
+    fr: 'Révoquer la session de @{username} ?',
+  },
+  'admin.system.config.environment': { en: 'Environment', fr: 'Environnement' },
+  'admin.system.config.bind': { en: 'Listen address', fr: 'Adresse d’écoute' },
+  'admin.system.config.base_url': { en: 'Public URL', fr: 'URL publique' },
+  'admin.system.config.database_url': { en: 'Database', fr: 'Base de données' },
+  'admin.system.config.cache_dir': { en: 'Cache directory', fr: 'Dossier de cache' },
+  'admin.system.config.secure_cookies': { en: 'Secure cookies', fr: 'Cookies Secure' },
+  'admin.system.config.allowed_origins': { en: 'Allowed origins', fr: 'Origines autorisées' },
+  'admin.system.config.session_ttl_days': { en: 'Session duration (days)', fr: 'Durée de session (jours)' },
+  'admin.system.config.setup_token_configured': {
+    en: 'Setup token configured',
+    fr: 'Jeton de setup configuré',
+  },
+  'admin.system.config.registration_enabled': {
+    en: 'Public registration',
+    fr: 'Inscription publique',
+  },
+  'admin.system.config.requests_admin_only': {
+    en: 'Admin-only requests',
+    fr: 'Demandes réservées aux admins',
+  },
+  'admin.system.config.navidrome_url': { en: 'Navidrome URL', fr: 'URL Navidrome' },
+  'admin.system.config.navidrome_service_username': {
+    en: 'Navidrome service account',
+    fr: 'Compte de service Navidrome',
+  },
+  'admin.system.config.navidrome_service_password_configured': {
+    en: 'Service password configured',
+    fr: 'Mot de passe de service configuré',
+  },
+  'admin.system.config.navidrome_client_name': {
+    en: 'OpenSubsonic client name',
+    fr: 'Nom du client OpenSubsonic',
+  },
+  'admin.system.config.lidarr_url': { en: 'Lidarr URL', fr: 'URL Lidarr' },
+  'admin.system.config.lidarr_api_key_configured': {
+    en: 'Lidarr API key configured',
+    fr: 'Clé API Lidarr configurée',
+  },
+  'admin.system.config.musicbrainz_user_agent': {
+    en: 'MusicBrainz User-Agent',
+    fr: 'User-Agent MusicBrainz',
+  },
+  'admin.system.config.lrclib_url': { en: 'LRCLIB URL', fr: 'URL LRCLIB' },
+  'admin.system.yes': { en: 'yes', fr: 'oui' },
+  'admin.system.no': { en: 'no', fr: 'non' },
+  'admin.system.cacheCleared': {
+    en: 'Cache cleared: {files} file(s) deleted, {size} freed.',
+    fr: 'Cache vidé : {files} fichier(s) supprimé(s), {size} libérés.',
+  },
+  'admin.system.scanRequested': {
+    en: 'Navidrome library scan requested.',
+    fr: 'Scan de la bibliothèque Navidrome demandé.',
+  },
+  'admin.system.loading': { en: 'Loading system status…', fr: 'Chargement de l’état du système…' },
+  'admin.system.overallStatus': { en: 'Overall status:', fr: 'État global :' },
+  'admin.system.phase': { en: 'phase', fr: 'phase' },
+  'admin.system.clearCacheConfirm': {
+    en: 'Clear the artwork and lyrics cache?',
+    fr: 'Vider le cache des pochettes et des paroles ?',
+  },
+  'admin.system.clearCache': { en: 'Clear cache', fr: 'Vider le cache' },
+  'admin.system.scanConfirm': { en: 'Start a Navidrome library scan?', fr: 'Lancer un scan de la bibliothèque Navidrome ?' },
+  'admin.system.scan': { en: 'Scan Navidrome', fr: 'Scanner Navidrome' },
+  'admin.system.stat.uptime': { en: 'Uptime', fr: 'Disponibilité' },
+  'admin.system.stat.users': { en: 'Users', fr: 'Utilisateurs' },
+  'admin.system.stat.activeSessions': { en: 'Active sessions', fr: 'Sessions actives' },
+  'admin.system.stat.cache': { en: 'Cache', fr: 'Cache' },
+  'admin.system.adminCount': { en: '{count} admin', fr: '{count} admin' },
+  'admin.system.cacheFiles.one': { en: '{count} file · {size}', fr: '{count} fichier · {size}' },
+  'admin.system.cacheFiles.other': { en: '{count} files · {size}', fr: '{count} fichiers · {size}' },
+  'admin.system.integrationChecks': {
+    en: 'Integration checks',
+    fr: 'Vérifications des intégrations',
+  },
+  'admin.system.sqlite': { en: 'SQLite database', fr: 'Base SQLite' },
+  'admin.system.notConfigured': { en: 'Service not configured', fr: 'Service non configuré' },
+  'admin.system.lidarrPhase4': {
+    en: 'Phase 4: remote search and requests',
+    fr: 'Phase 4 : recherches distantes et demandes',
+  },
+  'admin.system.effectiveConfig': { en: 'Effective configuration', fr: 'Configuration effective' },
+  'admin.audit.range': {
+    en: 'Audit log — {from} to {to}',
+    fr: 'Journal d’audit — {from} à {to}',
+  },
+  'admin.audit.loading': { en: 'Loading audit log…', fr: 'Chargement du journal d’audit…' },
+  'admin.audit.emptyTitle': { en: 'No audit entries', fr: 'Aucune entrée d’audit' },
+  'admin.audit.emptyDescription': {
+    en: 'Sign-ins, account creations and administration actions are recorded here.',
+    fr: 'Les connexions, créations de comptes et actions d’administration sont consignées ici.',
+  },
+  'admin.audit.systemActor': { en: 'system', fr: 'système' },
+  'admin.audit.details': { en: 'Details', fr: 'Détails' },
+  'admin.audit.offset': { en: 'Offset {offset}', fr: 'Décalage {offset}' },
+  'admin.accessDenied': { en: 'Access denied', fr: 'Accès refusé' },
+  'admin.restricted': {
+    en: 'This section is reserved for administrators.',
+    fr: 'Cette section est réservée aux administrateurs.',
+  },
+  'admin.tab.users': { en: 'Users', fr: 'Utilisateurs' },
+  'admin.tab.sessions': { en: 'Sessions', fr: 'Sessions' },
+  'admin.tab.system': { en: 'System', fr: 'Système' },
+  'admin.tab.audit': { en: 'Audit', fr: 'Audit' },
+  'admin.eyebrow': { en: 'Administration', fr: 'Administration' },
+  'admin.title': { en: 'Admin console', fr: 'Console d’administration' },
+  'admin.subtitle': {
+    en: 'Manage accounts, sessions, integration status and the audit log. All routes are protected in Core.',
+    fr: 'Gérez les comptes, les sessions, l’état des intégrations et le journal d’audit. Toutes les routes sont protégées côté Core.',
+  },
+
+  // Formatting
+  'format.relative.justNow': { en: 'just now', fr: 'à l’instant' },
+  'format.relative.minutes': { en: '{count} min ago', fr: 'il y a {count} min' },
+  'format.relative.hours': { en: '{count} h ago', fr: 'il y a {count} h' },
+  'format.relative.days': { en: '{count} d ago', fr: 'il y a {count} j' },
+} as const;
+
+export type MessageKey = keyof typeof messages;
+export type TranslationVars = Record<string, string | number>;
+
+export function translate(
+  language: Language,
+  key: MessageKey,
+  vars?: TranslationVars,
+): string {
+  const template = messages[key][language];
+  if (!vars) return template;
+  return template.replace(/\{(\w+)\}/g, (match, name: string) =>
+    vars[name] !== undefined ? String(vars[name]) : match,
+  );
+}
+
+interface I18nContextValue {
+  language: Language;
+  locale: string;
+  setLanguage: (language: Language) => void;
+  t: (key: MessageKey, vars?: TranslationVars) => string;
+}
+
+const I18nContext = createContext<I18nContextValue | null>(null);
+
+export function I18nProvider({ children }: { children: ReactNode }) {
+  const [language, setLanguageState] = useState<Language>(() => {
+    const initial = readStoredLanguage();
+    activeLanguage = initial;
+    return initial;
+  });
+
+  const setLanguage = useCallback((next: Language) => {
+    activeLanguage = next;
+    setLanguageState(next);
+    try {
+      window.localStorage.setItem(STORAGE_KEY, next);
+    } catch {
+      // Storage unavailable: the language still applies to this session.
+    }
+  }, []);
+
+  useEffect(() => {
+    activeLanguage = language;
+    document.documentElement.lang = language;
+  }, [language]);
+
+  const t = useCallback(
+    (key: MessageKey, vars?: TranslationVars) => translate(language, key, vars),
+    [language],
+  );
+
+  const value = useMemo<I18nContextValue>(
+    () => ({ language, locale: localeFor(language), setLanguage, t }),
+    [language, setLanguage, t],
+  );
+
+  return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
+}
+
+export function useI18n(): I18nContextValue {
+  const context = useContext(I18nContext);
+  if (!context) {
+    throw new Error('useI18n must be used within I18nProvider');
+  }
+  return context;
+}

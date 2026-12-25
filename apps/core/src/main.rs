@@ -1,4 +1,4 @@
-use sevenmi_core::{build_app, config::Config, db, state::AppState};
+use sevenmi_core::{build_app, config::Config, db, integrations::navidrome, state::AppState};
 use tokio::net::TcpListener;
 use tracing_subscriber::{EnvFilter, fmt, layer::SubscriberExt, util::SubscriberInitExt};
 
@@ -9,20 +9,19 @@ async fn main() -> anyhow::Result<()> {
     init_tracing();
 
     let config = Config::from_env()?;
-    if config.secret_key.is_none() {
-        tracing::warn!(
-            "APP_SECRET_KEY n'est pas défini — OK en Phase 0, obligatoire à partir de la Phase 1"
-        );
-    }
-
     let db = db::connect(&config.database_url).await?;
     let addr = config.bind;
     let env = config.env.clone();
     let state = AppState::new(db, config);
+
+    if let Err(error) = navidrome::init_service_account(&state).await {
+        tracing::warn!(%error, "initialisation du compte de service Navidrome impossible");
+    }
+
     let app = build_app(state);
 
     let listener = TcpListener::bind(addr).await?;
-    tracing::info!(%addr, %env, "7MI Core écoute");
+    tracing::info!(%addr, %env, "7MI Core écoute (Phase 1)");
 
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal())

@@ -11,9 +11,9 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'icons/icon-192.png', 'icons/icon-512.png'],
       manifest: {
-        name: '7MI — Musique',
+        name: '7MI — Music',
         short_name: '7MI',
-        description: 'Client musique personnel pour Navidrome',
+        description: 'Personal music client for Navidrome',
         theme_color: '#090b0d',
         background_color: '#090b0d',
         display: 'standalone',

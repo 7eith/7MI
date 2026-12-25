@@ -1,9 +1,9 @@
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use axum::{Json, extract::State, http::StatusCode, response::IntoResponse};
 use serde::Serialize;
 
-use crate::state::AppState;
+use crate::{integrations::subsonic_client, state::AppState};
 
 #[derive(Serialize)]
 pub struct HealthResponse {
@@ -28,6 +28,17 @@ pub async fn health(State(state): State<AppState>) -> impl IntoResponse {
         .await
         .is_ok();
 
+    let navidrome = if state.config.navidrome_url.is_none() {
+        "not_configured"
+    } else if let Ok(client) = subsonic_client(&state).await {
+        match tokio::time::timeout(Duration::from_secs(2), client.ping()).await {
+            Ok(Ok(())) => "ok",
+            _ => "error",
+        }
+    } else {
+        "not_configured"
+    };
+
     let status = if db_ok {
         StatusCode::OK
     } else {
@@ -47,11 +58,7 @@ pub async fn health(State(state): State<AppState>) -> impl IntoResponse {
         timestamp,
         checks: HealthChecks {
             database: if db_ok { "ok" } else { "error" },
-            navidrome: if state.config.navidrome_url.is_some() {
-                "configured"
-            } else {
-                "not_configured"
-            },
+            navidrome,
             lidarr: if state.config.lidarr_url.is_some() {
                 "configured"
             } else {

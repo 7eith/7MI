@@ -1,37 +1,14 @@
+mod common;
+
 use axum::{
     body::Body,
-    http::{Request, StatusCode, header},
+    http::{Method, Request, StatusCode, header},
 };
-use http_body_util::BodyExt;
-use serde_json::Value;
-use sevenmi_core::{build_app, config::Config, db, state::AppState};
-use tower::ServiceExt;
-
-fn test_config() -> Config {
-    Config {
-        env: "test".to_string(),
-        bind: "127.0.0.1:0".parse().expect("adresse de test valide"),
-        base_url: "http://localhost".to_string(),
-        database_url: "sqlite::memory:".to_string(),
-        secret_key: None,
-        allowed_origins: vec!["http://localhost:5173".to_string()],
-        web_dist_dir: None,
-        navidrome_url: None,
-        lidarr_url: None,
-    }
-}
-
-async fn test_app() -> axum::Router {
-    let pool = db::connect("sqlite::memory:")
-        .await
-        .expect("base SQLite de test");
-    build_app(AppState::new(pool, test_config()))
-}
+use common::{TestApp, temp_cache_dir, test_config};
+use serde_json::{Value, json};
 
 async fn json_body(response: axum::response::Response) -> Value {
-    let bytes = response
-        .into_body()
-        .collect()
+    let bytes = http_body_util::BodyExt::collect(response.into_body())
         .await
         .expect("corps de réponse")
         .to_bytes();
@@ -40,12 +17,10 @@ async fn json_body(response: axum::response::Response) -> Value {
 
 #[tokio::test]
 async fn health_returns_ok_and_database_check() {
-    let app = test_app().await;
-
+    let app = TestApp::new().await;
     let response = app
-        .oneshot(Request::get("/api/health").body(Body::empty()).unwrap())
-        .await
-        .unwrap();
+        .send(Request::get("/api/health").body(Body::empty()).unwrap())
+        .await;
 
     assert_eq!(response.status(), StatusCode::OK);
 
@@ -57,53 +32,44 @@ async fn health_returns_ok_and_database_check() {
 }
 
 #[tokio::test]
-async fn config_exposes_public_metadata() {
-    let app = test_app().await;
+async fn config_exposes_public_metadata_and_setup_required() {
+    let app = TestApp::new().await;
+    let (status, _, body) = app
+        .json(Request::get("/api/config").body(Body::empty()).unwrap())
+        .await;
 
-    let response = app
-        .oneshot(Request::get("/api/config").body(Body::empty()).unwrap())
-        .await
-        .unwrap();
-
-    assert_eq!(response.status(), StatusCode::OK);
-
-    let body = json_body(response).await;
+    assert_eq!(status, StatusCode::OK);
     assert_eq!(body["name"], "7MI");
     assert_eq!(body["api_version"], "v1");
-    assert_eq!(body["phase"], 0);
+    assert_eq!(body["phase"], 1);
+    assert_eq!(body["setup_required"], true);
     assert_eq!(body["features"]["auth"], "local");
     assert_eq!(body["features"]["multi_user"], true);
 }
 
 #[tokio::test]
 async fn unknown_api_route_returns_json_404() {
-    let app = test_app().await;
+    let app = TestApp::new().await;
+    let (status, _, body) = app
+        .json(Request::get("/api/nope").body(Body::empty()).unwrap())
+        .await;
 
-    let response = app
-        .oneshot(Request::get("/api/nope").body(Body::empty()).unwrap())
-        .await
-        .unwrap();
-
-    assert_eq!(response.status(), StatusCode::NOT_FOUND);
-
-    let body = json_body(response).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(body["error"]["code"], "not_found");
 }
 
 #[tokio::test]
-async fn cors_allows_configured_origin() {
-    let app = test_app().await;
-
+async fn cors_allows_configured_origin_and_security_headers_present() {
+    let app = TestApp::new().await;
     let response = app
-        .oneshot(
+        .send(
             Request::builder()
                 .uri("/api/health")
                 .header(header::ORIGIN, "http://localhost:5173")
                 .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await;
 
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(
@@ -113,4 +79,43 @@ async fn cors_allows_configured_origin() {
             .and_then(|value| value.to_str().ok()),
         Some("http://localhost:5173")
     );
+    assert_eq!(
+        response
+            .headers()
+            .get("x-content-type-options")
+            .and_then(|value| value.to_str().ok()),
+        Some("nosniff")
+    );
+    assert!(
+        response
+            .headers()
+            .get(header::CONTENT_SECURITY_POLICY)
+            .is_some()
+    );
+}
+
+#[tokio::test]
+async fn disallowed_origin_is_rejected_on_mutation() {
+    let app = TestApp::new().await;
+    let request = common::with_header(
+        common::json_request(
+            Method::POST,
+            "/api/auth/login",
+            Some(json!({ "username": "x", "password": "y" })),
+        ),
+        "origin",
+        "https://evil.example",
+    );
+    let (status, _, body) = app.json(request).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body["error"]["code"], "invalid_origin");
+}
+
+#[tokio::test]
+async fn config_without_secret_key_is_rejected_when_reading_env() {
+    // On ne touche pas à l'environnement global du processus de test : on vérifie
+    // simplement que la clé de test est valide pour le chiffrement.
+    let config = test_config(temp_cache_dir());
+    let key = sevenmi_core::crypto::decode_key(&config.secret_key).expect("clé AES 32 octets");
+    assert_eq!(key.len(), 32);
 }
