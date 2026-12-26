@@ -1,0 +1,29 @@
+id: mobile
+language: typescript
+layer: application
+stack: frontend
+tags:
+  - react-native
+  - expo
+  - android
+
+project:
+  title: 7MI Android
+  description: App Android Expo au style Pioneer, connectée à 7MI Core.
+
+fileGroups:
+  sources:
+    - src/**/*
+    - assets/**/*
+    - app.json
+    - package.json
+    - tsconfig.json
+    - /pnpm-lock.yaml
+
+tasks:
+  dev:
+    description: Démarre Metro (Expo Go ou version de développement)
+  build:
+    description: Fabrique le paquet JavaScript Android (dist)
+  preview:
+    description: Aperçu de l'interface dans le navigateur

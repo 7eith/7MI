@@ -1,0 +1,7 @@
+.expo/
+android/
+dist/
+expo-env.d.ts
+*.apk
+*.aab
+*.keystore

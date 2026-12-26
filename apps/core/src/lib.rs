@@ -46,6 +46,7 @@ pub fn build_app(state: AppState) -> Router {
         .route("/auth/login", post(routes::auth::login))
         .route("/auth/logout", post(routes::auth::logout))
         .route("/auth/me", get(routes::auth::me))
+        .route("/auth/media-ticket", post(routes::auth::media_ticket))
         .route("/auth/password", post(routes::auth::change_password))
         .route("/home", get(routes::music::home))
         .route("/albums", get(routes::music::albums))
@@ -168,7 +169,16 @@ pub fn build_app(state: AppState) -> Router {
         }
     }
 
-    app.layer(TraceLayer::new_for_http())
+    // Chemin seul : la requête peut contenir un ticket média ou une recherche privée.
+    let trace = TraceLayer::new_for_http().make_span_with(|request: &Request| {
+        tracing::debug_span!(
+            "request",
+            method = %request.method(),
+            path = %request.uri().path(),
+        )
+    });
+
+    app.layer(trace)
         .layer(middleware::from_fn_with_state(
             state.clone(),
             security_headers,

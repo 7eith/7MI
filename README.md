@@ -29,7 +29,7 @@ Phase 4 was tested against a simulated Lidarr built from its public API and sour
 | **Pioneer animations** from `youxufkhan/carozerra` (MIT): TypeScript `.lkd` decoder (`zLKD → gzip → tar → BMP`), 256×64 `OelDisplay` canvas at ~16.7 fps, nearest-neighbor + scanlines, pause on reduced motion/offscreen/ECO, `PULSE` via Web Audio `AnalyserNode`, 5 lightweight clips loaded on demand (active + neighbor) and cached in IndexedDB/service worker, `THIRD-PARTY-NOTICES.md` | ✅ |
 | **Car mode** (`/car`): standalone full-screen faceplate, large touch controls (≥ 48 px), landscape 800×480/1024×600, presets, seek, volume, clock, network/quality indicators, OEL clip cycling | ✅ |
 | **Performance + bundle budget**: lazy-loaded screens, player progress split into a dedicated context (list ticks no longer re-render lists), analyser node in the existing Web Audio graph, lazy/async artwork, `content-visibility` rows, gzip budget script (`pnpm --filter @7mi/web budget`) | ✅ |
-| Core tests: **66 passing** (unit tests + integration suites for Phases 1 to 4) | ✅ |
+| Core tests: **68 passing** (unit tests + integration suites for Phases 1 to 4) | ✅ |
 
 Next step: **Phase 5** — Comfort and full offline.
 
@@ -193,6 +193,10 @@ moon run infra:down
 
 ---
 
+## Android app
+
+`apps/mobile` is an Expo app with a Pioneer head-unit interface, background playback and music requests. See [apps/mobile/README.md](apps/mobile/README.md) to try it or build an APK. It has not been tested on a real phone yet.
+
 ## Features (PWA)
 
 - **Auth & onboarding** — first-admin setup, login, forced password change, logout with full local state purge (player, TanStack Query cache, Cache Storage).
@@ -269,6 +273,7 @@ moon run infra:down
 │   │       ├── phase3.rs      # FTS filters/fuzzy/isolation, mixes cache/isolation, follows/MusicBrainz
 │   │       ├── phase4.rs      # requests end to end with mock MusicBrainz/Lidarr/Navidrome
 │   │       └── common/mod.rs
+│   ├── mobile/                # Expo Android app (Pioneer head unit)
 │   └── web/                   # React/Vite PWA
 │       ├── moon.yml
 │       ├── scripts/check-budget.mjs  # gzip bundle budgets + clip checks
@@ -341,6 +346,13 @@ All JSON uses `snake_case`. Errors use `{ "error": { "code": "...", "message": "
 | POST | `/api/follows` | Follow/unfollow `{artist_id, artist_name?, mbid?, following?}` |
 | DELETE | `/api/follows/{artist_id}` | Unfollow an artist |
 | GET | `/api/follows/releases?limit=&refresh=` | `{followed_count, releases, warnings}` merging local albums (`available=true`) and MusicBrainz release-groups (`available=false`, `request_state`, cached 15 min) |
+
+### Mobile app and native players
+
+| Method | Path | Description |
+|---|---|---|
+| POST | `/api/auth/login` | With the header `X-7MI-Client: native` and no `Origin`, returns a Bearer token instead of a cookie |
+| POST | `/api/auth/media-ticket` | `{ticket, expires_at}`: 24 h ticket accepted as `?ticket=` by `/api/stream`, `/api/cover` and `/api/requests/cover` only; dies with the session |
 
 ### Music requests
 

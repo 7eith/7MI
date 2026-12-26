@@ -18,7 +18,7 @@ use sqlx::FromRow;
 
 use crate::{
     audit,
-    auth::CurrentUser,
+    auth::{CurrentUser, MediaUser},
     crypto::{now_unix, now_unix_millis, sha256_hex},
     error::ApiError,
     integrations::{
@@ -274,7 +274,7 @@ pub struct StreamQuery {
 
 pub async fn stream(
     State(state): State<AppState>,
-    _current: CurrentUser,
+    _current: MediaUser,
     Path(id): Path<String>,
     headers: HeaderMap,
     Query(query): Query<StreamQuery>,
@@ -353,7 +353,7 @@ pub struct CoverQuery {
 
 pub async fn cover(
     State(state): State<AppState>,
-    _current: CurrentUser,
+    _current: MediaUser,
     Path(id): Path<String>,
     headers: HeaderMap,
     Query(query): Query<CoverQuery>,

@@ -11,8 +11,8 @@ use serde::{Deserialize, Serialize};
 use crate::{
     audit,
     auth::{
-        CurrentUser, User, clear_session_cookie_header, create_session, header_value,
-        revoke_user_sessions, session_cookie_header,
+        CurrentUser, User, clear_session_cookie_header, create_media_ticket, create_session,
+        header_value, revoke_user_sessions, session_cookie_header,
     },
     crypto::{hash_password_async, now_unix, validate_password, verify_password_async},
     error::ApiError,
@@ -54,7 +54,16 @@ fn is_tauri_origin(state: &AppState, headers: &HeaderMap) -> bool {
     tauri_like && state.config.is_allowed_origin(origin)
 }
 
-/// Login : cookie httpOnly pour la PWA, jeton Bearer pour les origines Tauri autorisées.
+/// App mobile. Un navigateur envoie toujours `Origin` sur un POST : une page web ne peut donc
+/// pas se faire passer pour l'app et récupérer le jeton que le cookie httpOnly lui cache.
+fn is_native_client(headers: &HeaderMap) -> bool {
+    !headers.contains_key(header::ORIGIN)
+        && headers
+            .get("x-7mi-client")
+            .is_some_and(|value| value == "native")
+}
+
+/// Login : cookie httpOnly pour la PWA, jeton Bearer pour Tauri et l'app mobile.
 pub async fn login(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -119,14 +128,14 @@ pub async fn login(
     user.last_login_at = Some(now);
 
     let (token, expires_at) = create_session(&state, &user.id, &headers).await?;
-    let tauri = is_tauri_origin(&state, &headers);
+    let bearer = is_tauri_origin(&state, &headers) || is_native_client(&headers);
     audit::record(
         &state.db,
         Some(&user.id),
         "auth.login",
         Some(&user.username),
         Some(serde_json::json!({
-            "method": if tauri { "bearer" } else { "cookie" },
+            "method": if bearer { "bearer" } else { "cookie" },
         })),
         Some(&ip),
     )
@@ -135,10 +144,10 @@ pub async fn login(
     let body = LoginResponse {
         user,
         expires_at,
-        token: tauri.then_some(token.clone()),
+        token: bearer.then_some(token.clone()),
     };
     let mut response = Json(body).into_response();
-    if !tauri {
+    if !bearer {
         let max_age = state.config.session_ttl_days * 86_400;
         let cookie = session_cookie_header(&state.config, &token, max_age);
         response.headers_mut().insert(
@@ -177,6 +186,17 @@ pub async fn logout(
         header_value(&clear_session_cookie_header(&state.config)),
     );
     Ok(response)
+}
+
+/// Ticket à placer dans l'URL d'un flux ou d'une pochette (`?ticket=`).
+pub async fn media_ticket(
+    State(state): State<AppState>,
+    current: CurrentUser,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let (ticket, expires_at) = create_media_ticket(&state, &current)?;
+    Ok(Json(
+        serde_json::json!({ "ticket": ticket, "expires_at": expires_at }),
+    ))
 }
 
 pub async fn me(current: CurrentUser) -> Json<User> {
