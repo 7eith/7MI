@@ -1,7 +1,17 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
+import { createLogger, defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+
+// Pendant le démarrage/compilation du Core, l'app affiche un écran de
+// chargement et réessaie : on n'inonde pas le terminal des erreurs proxy
+// ECONNREFUSED attendues (les autres erreurs restent journalisées).
+const logger = createLogger();
+const logError = logger.error.bind(logger);
+logger.error = (message, options) => {
+  if (message.includes('http proxy error') && message.includes('ECONNREFUSED')) return;
+  logError(message, options);
+};
 
 // Le thème Pioneer pèse plus lourd que l'app : il n'est ni préchargé ni mis en
 // précache, seulement gardé en cache chez ceux qui l'activent.
@@ -12,6 +22,7 @@ const PIONEER_ASSETS = [
 ];
 
 export default defineConfig({
+  customLogger: logger,
   plugins: [
     react(),
     tailwindcss(),
