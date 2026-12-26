@@ -664,9 +664,10 @@ Each item contains at least:
 
 Remote search (music only):
 
-- **MusicBrainz**: search artists/albums/release-groups (rate limit 1 req/s, identifiable User-Agent).
-- **Lidarr**: `album/lookup` by MBID, only when the request is sent.
-- Cache for 5-15 minutes.
+- **Lidarr first**: `album/lookup` free-text search, artist lookup and album metadata by MBID through Lidarr's metadata proxy (MusicBrainz cached server-side); falls back to MusicBrainz on error or empty result.
+- **MusicBrainz**: direct fallback for search/lookups (rate limit 1 req/s, identifiable User-Agent) and followed-artist release-groups, which Lidarr's API does not expose.
+- Disk cache under `cache/metadata`: search 15 min, artist releases 6 h, album by MBID 30 days. Expired entries are served immediately (stale-while-revalidate) and refreshed once in the background.
+- **Covers**: Cover Art Archive `front-1200` (1200 px) first; when missing, iTunes Search (CDN upgraded up to 2000 px) then Deezer (`cover_xl`, 1000 px), matched by normalized title/artist. Negative results are cached for all sources; provider errors return 502 without negative caching.
 - Match by **MBID** first; fall back to normalized title/artist.
 - Never show a remote album as "available": `available=false` until the local library returns it.
 
@@ -722,7 +723,7 @@ Mix rules:
 
 No Seerr, no movies/TV. The music flow goes directly through **Lidarr** and **MusicBrainz**.
 
-- **Search**: MusicBrainz and/or Lidarr lookup (artists, albums, release-groups).
+- **Search**: Lidarr album/artist lookup (via its MusicBrainz metadata proxy) with MusicBrainz fallback; followed-artist releases use MusicBrainz release-groups with a long-lived stale-while-revalidate cache.
 - **Local availability**: local search through the service account; if the album exists → `available` → `play`.
 - **Request**: if missing → `request` → Lidarr (add artist/album, monitor; profiles and root folder chosen in the admin UI).
 - **Tracking**: one Core worker polls the Lidarr queue and album status every 10 s while a request is moving, every 60 s otherwise. Routes only write to the database.

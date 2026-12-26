@@ -42,6 +42,8 @@ pub struct Config {
     pub musicbrainz_url: String,
     pub musicbrainz_user_agent: String,
     pub coverart_url: String,
+    pub itunes_url: String,
+    pub deezer_url: String,
     pub lrclib_url: String,
 }
 
@@ -122,6 +124,14 @@ impl Config {
             .unwrap_or_else(|| "https://coverartarchive.org".to_string())
             .trim_end_matches('/')
             .to_string();
+        let itunes_url = string_env("ITUNES_URL")
+            .unwrap_or_else(|| "https://itunes.apple.com".to_string())
+            .trim_end_matches('/')
+            .to_string();
+        let deezer_url = string_env("DEEZER_URL")
+            .unwrap_or_else(|| "https://api.deezer.com".to_string())
+            .trim_end_matches('/')
+            .to_string();
         let lrclib_url =
             string_env("LRCLIB_URL").unwrap_or_else(|| "https://lrclib.net".to_string());
 
@@ -148,6 +158,8 @@ impl Config {
             musicbrainz_url,
             musicbrainz_user_agent,
             coverart_url,
+            itunes_url,
+            deezer_url,
             lrclib_url,
         })
     }

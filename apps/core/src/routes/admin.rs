@@ -875,7 +875,7 @@ pub async fn clear_cache(
     headers: HeaderMap,
 ) -> Result<Json<Value>, ApiError> {
     let (mut files, mut bytes) = (0u64, 0u64);
-    for subdir in ["artwork", "lyrics", "coverart"] {
+    for subdir in ["artwork", "lyrics", "coverart", "metadata", "musicbrainz"] {
         let (dir_files, dir_bytes) = clear_dir_files(&state.config.cache_dir.join(subdir));
         files += dir_files;
         bytes += dir_bytes;

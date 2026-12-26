@@ -8,7 +8,9 @@ use tokio::sync::{Mutex, Notify, RwLock};
 
 use crate::{
     config::Config,
-    integrations::{musicbrainz::KnownAlbums, navidrome::NavidromeCredentials},
+    integrations::{
+        metadata::Refreshing, musicbrainz::KnownAlbums, navidrome::NavidromeCredentials,
+    },
     rate_limit::RateLimiter,
 };
 
@@ -27,6 +29,8 @@ pub struct AppState {
     pub musicbrainz_gate: Arc<Mutex<Instant>>,
     /// Albums déjà vus dans une recherche ou une liste de sorties, par MBID.
     pub musicbrainz_albums: KnownAlbums,
+    /// Rafraîchissements de cache métadonnées en cours (clés de fichiers).
+    pub metadata_refreshing: Refreshing,
     /// Recherches distantes par utilisateur.
     pub remote_search_limiter: Arc<Mutex<RateLimiter>>,
     /// Sérialise les changements d'état des demandes (quota, doublons, suivi).
@@ -52,6 +56,7 @@ impl AppState {
             login_limiter: Arc::new(Mutex::new(RateLimiter::new(Duration::from_secs(300), 10))),
             lrclib_limiter: Arc::new(Mutex::new(RateLimiter::new(Duration::from_secs(60), 30))),
             musicbrainz_albums: KnownAlbums::default(),
+            metadata_refreshing: Refreshing::default(),
             musicbrainz_gate: Arc::new(Mutex::new(Instant::now() - Duration::from_secs(2))),
             remote_search_limiter: Arc::new(Mutex::new(RateLimiter::new(
                 Duration::from_secs(60),

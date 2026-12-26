@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use axum::{
     Json,
     extract::{Path, Query, State},
@@ -16,8 +14,7 @@ use crate::{
     crypto::{new_id, now_unix, sha256_hex},
     error::ApiError,
     integrations::{
-        lidarr::lidarr_client,
-        musicbrainz::{MbAlbum, musicbrainz_client},
+        artwork, lidarr::lidarr_client, metadata::metadata_client, musicbrainz::MbAlbum,
         subsonic_client,
     },
     requests::{
@@ -33,7 +30,6 @@ use crate::{
 };
 
 const MAX_REMOTE_RESULTS: usize = 24;
-const MAX_COVER_BYTES: usize = 5 * 1024 * 1024;
 
 /// Pochette servie par le Core : la CSP n'autorise pas d'image externe.
 pub fn remote_artwork_url(mbid: &str) -> String {
@@ -178,9 +174,7 @@ pub async fn search_remote(
         limiter.record(&current.user.id);
     }
 
-    let found = musicbrainz_client(&state)
-        .search_release_groups(&words)
-        .await?;
+    let found = metadata_client(&state).search_albums(&words).await?;
     let local = local_albums(&state, &words).await;
     let states = requests::states_by_mbid(&state).await?;
     let albums: Vec<RemoteAlbum> = found
@@ -237,7 +231,8 @@ pub async fn remote_cover(
     Path(mbid): Path<String>,
 ) -> Result<Response, ApiError> {
     let mbid = validate_mbid(&mbid)?;
-    let key = sha256_hex(&format!("coverart:{mbid}"));
+    // v2 : les anciennes pochettes 250 px du cache ne doivent plus être servies.
+    let key = sha256_hex(&format!("coverart:v2:{mbid}"));
     let etag = format!("\"{}\"", &key[..16]);
     let dir = state.config.cache_dir.join("coverart");
     if let Ok(bytes) = std::fs::read(dir.join(format!("{key}.bin"))) {
@@ -250,46 +245,25 @@ pub async fn remote_cover(
         return image_response(bytes, content_type.trim(), &etag);
     }
 
-    let response = state
-        .http
-        .get(format!(
-            "{}/release-group/{mbid}/front-250",
-            state.config.coverart_url
-        ))
-        .timeout(Duration::from_secs(15))
-        .send()
-        .await
-        .map_err(|error| {
-            tracing::debug!(%error, "Cover Art Archive injoignable");
-            ApiError::upstream("coverart_unreachable", "Cover Art Archive is unreachable")
-        })?;
-    if response.status() == StatusCode::NOT_FOUND {
-        let _ = write_cache_file(&dir, &key, &[], "");
-        return Err(cover_not_found());
+    match artwork::fetch_cover(&state, &mbid).await {
+        Ok(Some(image)) => {
+            if let Err(error) = write_cache_file(&dir, &key, &image.bytes, &image.content_type) {
+                tracing::warn!(%error, "écriture cache pochette distante impossible");
+            }
+            image_response(image.bytes, &image.content_type, &etag)
+        }
+        Ok(None) => {
+            let _ = write_cache_file(&dir, &key, &[], "");
+            Err(cover_not_found())
+        }
+        Err(error) => {
+            tracing::debug!(%error, %mbid, "pochettes distantes injoignables");
+            Err(ApiError::upstream(
+                "coverart_unreachable",
+                "Cover art is unreachable",
+            ))
+        }
     }
-    let content_type = response
-        .headers()
-        .get(axum::http::header::CONTENT_TYPE)
-        .and_then(|value| value.to_str().ok())
-        .filter(|value| value.starts_with("image/") && !value.contains("svg"))
-        .map(str::to_string);
-    let (true, Some(content_type)) = (response.status().is_success(), content_type) else {
-        return Err(ApiError::upstream(
-            "coverart_unreachable",
-            "Cover Art Archive is unreachable",
-        ));
-    };
-    let bytes = response
-        .bytes()
-        .await
-        .map_err(|error| ApiError::internal_from("lecture pochette distante", error))?;
-    if bytes.is_empty() || bytes.len() > MAX_COVER_BYTES {
-        return Err(cover_not_found());
-    }
-    if let Err(error) = write_cache_file(&dir, &key, &bytes, &content_type) {
-        tracing::warn!(%error, "écriture cache pochette distante impossible");
-    }
-    image_response(bytes.to_vec(), &content_type, &etag)
 }
 
 fn cover_not_found() -> ApiError {
@@ -353,7 +327,7 @@ pub async fn create_request(
     let album = match known {
         Some(_) => None,
         None => Some(
-            musicbrainz_client(&state)
+            metadata_client(&state)
                 .release_group(&mbid)
                 .await?
                 .ok_or_else(|| ApiError::not_found("album_not_found", "Album not found"))?,

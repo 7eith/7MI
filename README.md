@@ -12,7 +12,7 @@ Phases 1 (multi-user MVP + admin), 2 (listening quality) and 3 (Spotify-like + 2
 
 | Phase 4 item | Status |
 |---|---|
-| **Remote search**: the search page also lists MusicBrainz albums, EPs and singles missing from the library, with covers proxied by the Core | ✅ |
+| **Remote search**: the search page also lists albums, EPs and singles missing from the library (via Lidarr's metadata proxy when configured, MusicBrainz otherwise), with high-resolution covers (Cover Art Archive 1200 px, iTunes/Deezer fallback) proxied by the Core | ✅ |
 | **Listen / Request** on search results and followed-artist releases, in both themes, with live status and download progress on `/requests` | ✅ |
 | **Lidarr bridge**: a background worker adds the artist and album, starts the search, follows the queue, triggers the Navidrome scan and marks the album available once the library returns it | ✅ |
 | **Rules, set in Administration → Requests**: optional admin approval, admin-only mode, quota counted on requests in progress, per 24 h or per 7 days (the number is set per account). One job per album, shared by everyone who asked for it | ✅ |
@@ -24,12 +24,12 @@ Phase 4 was tested against a simulated Lidarr built from its public API and sour
 |---|---|
 | Local history → per-user **Daily Mixes** (3–6 genre/artist buckets), **Discover Weekly** (unplayed/least-played, taste affinity), **Daylist** (time-of-day genres) and **Radio** (similar songs), deterministic per user/date and persisted in `mixes` | ✅ |
 | **FTS5 search** (`search_fts` + `search_items` metadata index) with typo-tolerant fallback and filters `artist:`, `album:`, `title:`, `genre:`, `year:` (exact/range/operators), `format:`, `kind:`, `is:liked`; `search3` fallback while the index is empty; admin reindex endpoint + UI button | ✅ |
-| **Followed artists** (`followed_artists` per user) with follow/unfollow on artist pages and a home section merging local Navidrome albums with **MusicBrainz** release-groups (1 req/s limiter, 15 min disk cache, missing releases flagged `available=false`) | ✅ |
+| **Followed artists** (`followed_artists` per user) with follow/unfollow on artist pages and a home section merging local Navidrome albums with **MusicBrainz** release-groups (1 req/s limiter, long-lived disk cache served stale while refreshed in the background, missing releases flagged `available=false`) | ✅ |
 | **2DIN theme**: the original `adainstarks/PioneerVFD` v5.4.0 engine and stylesheet (MIT), driven by the 7MI player: faceplate, 15 tints, LCD/VFD fonts, `FULL`/`ECO`, `DIM`, `ATT`, `PULSE`, OEL clips, lyrics page. Settings follow the account. Loaded only when the theme is active; windows under 760×520 keep the mobile layout in Pioneer colors | ✅ |
 | **Pioneer animations** from `youxufkhan/carozerra` (MIT): TypeScript `.lkd` decoder (`zLKD → gzip → tar → BMP`), 256×64 `OelDisplay` canvas at ~16.7 fps, nearest-neighbor + scanlines, pause on reduced motion/offscreen/ECO, `PULSE` via Web Audio `AnalyserNode`, 5 lightweight clips loaded on demand (active + neighbor) and cached in IndexedDB/service worker, `THIRD-PARTY-NOTICES.md` | ✅ |
 | **Car mode** (`/car`): standalone full-screen faceplate, large touch controls (≥ 48 px), landscape 800×480/1024×600, presets, seek, volume, clock, network/quality indicators, OEL clip cycling | ✅ |
 | **Performance + bundle budget**: lazy-loaded screens, player progress split into a dedicated context (list ticks no longer re-render lists), analyser node in the existing Web Audio graph, lazy/async artwork, `content-visibility` rows, gzip budget script (`pnpm --filter @7mi/web budget`) | ✅ |
-| Core tests: **66 passing** (unit tests + integration suites for Phases 1 to 4) | ✅ |
+| Core tests: **72 passing** (unit tests + integration suites for Phases 1 to 4) | ✅ |
 
 Next step: **Phase 5** — Comfort and full offline.
 
@@ -416,9 +416,11 @@ See [`.env.example`](./.env.example). Key variables:
 | `NAVIDROME_SERVICE_PASSWORD` | — | Initial service-account password (encrypted token stored at boot; may be removed afterwards) |
 | `NAVIDROME_CLIENT_NAME` | `7mi` | OpenSubsonic `c` parameter |
 | `LIDARR_URL` / `LIDARR_API_KEY` | — | Lidarr connection; music requests stay off until both are set. Restart the Core after changing them. The key is never returned |
-| `MUSICBRAINZ_URL` | `https://musicbrainz.org` | MusicBrainz API base (followed-artist releases, album search) |
+| `MUSICBRAINZ_URL` | `https://musicbrainz.org` | MusicBrainz API base (album search fallback, followed-artist releases) |
 | `MUSICBRAINZ_USER_AGENT` | `7MI/0.1 (contact@example.com)` | Required MusicBrainz User-Agent |
-| `COVERART_URL` | `https://coverartarchive.org` | Covers of albums missing from the library |
+| `COVERART_URL` | `https://coverartarchive.org` | Cover Art Archive base (1200 px covers of albums missing from the library) |
+| `ITUNES_URL` | `https://itunes.apple.com` | iTunes Search API base — cover fallback (up to 2000 px), no key |
+| `DEEZER_URL` | `https://api.deezer.com` | Deezer API base — cover fallback (1000 px), no key |
 | `LRCLIB_URL` | `https://lrclib.net` | Lyrics fallback URL |
 | `WEB_DIST_DIR` | — | When set, Core serves the SPA (`index.html` fallback) |
 | `RUST_LOG` | `info,tower_http=debug` | Log filter |
@@ -447,7 +449,7 @@ See [`.env.example`](./.env.example). Key variables:
 
 - No public signup (`APP_REGISTRATION_ENABLED` is exposed but there is no registration route yet).
 - Music requests cover albums, EPs and singles, not whole artists or single tracks. Lidarr and Navidrome must share the same music folder, and the Navidrome service account must be an admin for the scan after import; otherwise the album appears at Navidrome's next own scan.
-- MusicBrainz often answers "busy". The Core tries up to 6 times, one second apart, so a remote search can take a few seconds.
+- Remote album search and album metadata go through Lidarr's metadata proxy when Lidarr is configured, with MusicBrainz as fallback (up to 6 retries, one second apart, if MusicBrainz is "busy"). Followed-artist discographies still come from MusicBrainz because Lidarr's API does not expose artist release lists. Disk caches are served immediately when expired and refreshed in the background (search 15 min, artist releases 6 h, album by MBID 30 days), so a provider outage does not block requests once cached. Old 250 px cover cache entries are ignored; run Administration → System → Clear cache if you want to reclaim their disk space.
 - The FTS5 index is built on demand from the admin System tab (`POST /api/admin/search/reindex`); until then `/api/search` keeps using Navidrome `search3`. Re-run reindex after significant library scans.
 - Mixes need either the FTS5 index or a reachable Navidrome service account (they fall back to `getRandomSongs`); an empty library returns no mixes. Mixes are cached per user/date/week, so `POST /api/mixes/refresh` or the next day/week picks up new history.
 - The Tauri scaffold (`apps/desktop`) is provided but was not compiled in the original WSL environment (no WebKitGTK / Tauri toolchain). Native MPRIS/global shortcuts/tray and full offline library downloads are Phase 5.

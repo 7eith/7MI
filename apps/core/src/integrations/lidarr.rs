@@ -4,7 +4,7 @@ use reqwest::Method;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 
-use crate::{error::ApiError, state::AppState};
+use crate::{error::ApiError, integrations::musicbrainz::MbAlbum, state::AppState};
 
 const TIMEOUT: Duration = Duration::from_secs(15);
 /// `album/lookup` et l'ajout d'album interrogent le serveur de métadonnées de Lidarr.
@@ -168,6 +168,56 @@ impl QueueRecord {
     }
 }
 
+/// Album renvoyé par `album/lookup` (métadonnées servies par le proxy MusicBrainz de Lidarr).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LookupAlbum {
+    #[serde(default)]
+    foreign_album_id: String,
+    #[serde(default)]
+    title: String,
+    #[serde(default)]
+    release_date: Option<String>,
+    #[serde(default)]
+    album_type: Option<String>,
+    #[serde(default)]
+    secondary_types: Option<Vec<String>>,
+    #[serde(default)]
+    artist: Option<LookupArtist>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LookupArtist {
+    #[serde(default)]
+    artist_name: String,
+    #[serde(default)]
+    foreign_artist_id: String,
+}
+
+impl LookupAlbum {
+    fn into_mb_album(self, score: i64) -> Option<MbAlbum> {
+        let artist = self
+            .artist
+            .map(|artist| artist.artist_name)
+            .unwrap_or_default();
+        let year = self
+            .release_date
+            .as_deref()
+            .and_then(|date| date.get(..4))
+            .and_then(|year| year.parse().ok());
+        MbAlbum::new(
+            self.foreign_album_id,
+            self.title,
+            artist,
+            year,
+            self.album_type,
+            self.secondary_types.unwrap_or_default(),
+            score,
+        )
+    }
+}
+
 /// Réglages appliqués à un artiste que 7MI ajoute dans Lidarr.
 #[derive(Debug, Clone)]
 pub struct AddOptions {
@@ -271,6 +321,60 @@ impl LidarrClient {
         Ok(results
             .into_iter()
             .find(|album| album.get("foreignAlbumId").and_then(Value::as_str) == Some(mbid)))
+    }
+
+    /// Recherche libre d'albums : Lidarr interroge son proxy MusicBrainz (mis en cache côté serveur).
+    pub async fn search_albums(&self, term: &str) -> Result<Vec<MbAlbum>, LidarrError> {
+        let results: Vec<LookupAlbum> = self
+            .send(
+                Method::GET,
+                "album/lookup",
+                &[("term", term.to_string())],
+                None,
+                TIMEOUT,
+            )
+            .await?;
+        let total = results.len() as i64;
+        Ok(results
+            .into_iter()
+            .enumerate()
+            .filter_map(|(index, album)| album.into_mb_album((total - index as i64).max(1)))
+            .collect())
+    }
+
+    /// Métadonnées normalisées d'un album Lidarr désigné par son MBID de release-group.
+    /// Délai court : sert aussi aux recherches et pochettes interactives.
+    pub async fn lookup_album_info(&self, mbid: &str) -> Result<Option<MbAlbum>, LidarrError> {
+        let results: Vec<LookupAlbum> = self
+            .send(
+                Method::GET,
+                "album/lookup",
+                &[("term", format!("lidarr:{mbid}"))],
+                None,
+                TIMEOUT,
+            )
+            .await?;
+        Ok(results
+            .into_iter()
+            .find(|album| album.foreign_album_id.trim() == mbid)
+            .and_then(|album| album.into_mb_album(100)))
+    }
+
+    /// MBID MusicBrainz d'un artiste cherché par son nom.
+    pub async fn lookup_artist_mbid(&self, name: &str) -> Result<Option<String>, LidarrError> {
+        let results: Vec<LookupArtist> = self
+            .send(
+                Method::GET,
+                "artist/lookup",
+                &[("term", name.to_string())],
+                None,
+                TIMEOUT,
+            )
+            .await?;
+        Ok(results
+            .into_iter()
+            .map(|artist| artist.foreign_artist_id.trim().to_string())
+            .find(|id| !id.is_empty()))
     }
 
     /// Ajoute l'album (et son artiste si besoin), le surveille et lance sa recherche.
@@ -469,6 +573,26 @@ mod tests {
                 message: "No match".to_string()
             }
         );
+    }
+
+    #[test]
+    fn lookup_albums_map_to_musicbrainz_metadata() {
+        let value = json!({
+            "foreignAlbumId": " rg-1 ",
+            "title": " Discovery ",
+            "releaseDate": "2001-03-12T00:00:00Z",
+            "albumType": "Album",
+            "secondaryTypes": [],
+            "artist": { "artistName": "Daft Punk", "foreignArtistId": "artist-1" }
+        });
+        let raw: LookupAlbum = serde_json::from_value(value).unwrap();
+        let album = raw.into_mb_album(1000).unwrap();
+        assert_eq!(album.mbid, "rg-1");
+        assert_eq!(album.title, "Discovery");
+        assert_eq!(album.artist, "Daft Punk");
+        assert_eq!(album.year, Some(2001));
+        assert_eq!(album.release_type.as_deref(), Some("Album"));
+        assert_eq!(album.score, 1000);
     }
 
     #[test]

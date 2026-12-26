@@ -27,6 +27,9 @@ services:
       LIDARR_URL: ${LIDARR_URL:-}
       LIDARR_API_KEY: ${LIDARR_API_KEY:-}
       MUSICBRAINZ_USER_AGENT: "${MUSICBRAINZ_USER_AGENT:-7MI/0.1 (contact@example.com)}"
+      COVERART_URL: ${COVERART_URL:-https://coverartarchive.org}
+      ITUNES_URL: ${ITUNES_URL:-https://itunes.apple.com}
+      DEEZER_URL: ${DEEZER_URL:-https://api.deezer.com}
       LRCLIB_URL: ${LRCLIB_URL:-https://lrclib.net}
       WEB_DIST_DIR: /app/web
       RUST_LOG: ${RUST_LOG:-info,tower_http=debug}

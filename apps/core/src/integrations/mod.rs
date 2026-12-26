@@ -1,4 +1,6 @@
+pub mod artwork;
 pub mod lidarr;
+pub mod metadata;
 pub mod musicbrainz;
 pub mod navidrome;
 

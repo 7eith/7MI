@@ -44,6 +44,8 @@ pub fn test_config(cache_dir: PathBuf) -> Config {
         musicbrainz_url: "https://musicbrainz.org".to_string(),
         musicbrainz_user_agent: "7MI/test (test@example.com)".to_string(),
         coverart_url: "https://coverartarchive.org".to_string(),
+        itunes_url: "https://itunes.apple.com".to_string(),
+        deezer_url: "https://api.deezer.com".to_string(),
         lrclib_url: "https://lrclib.net".to_string(),
     }
 }

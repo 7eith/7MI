@@ -4,6 +4,7 @@ mod common;
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex},
+    time::{Duration, Instant},
 };
 
 use axum::{
@@ -23,6 +24,7 @@ const RAM: &str = "aa997ea0-2936-40bd-884d-3af8a0e064dc";
 const TRON: &str = "bb997ea0-2936-40bd-884d-3af8a0e064dc";
 const DISCOVERY: &str = "cc997ea0-2936-40bd-884d-3af8a0e064dc";
 const ARTIST: &str = "dd997ea0-2936-40bd-884d-3af8a0e064dc";
+const ALIVE: &str = "ee997ea0-2936-40bd-884d-3af8a0e064dc";
 const API_KEY: &str = "lidarr-test-key";
 
 #[derive(Default)]
@@ -41,6 +43,7 @@ struct World {
     musicbrainz_busy: usize,
     musicbrainz_hits: usize,
     musicbrainz_details_down: bool,
+    lidarr_search_hits: usize,
 }
 
 type Shared = Arc<Mutex<World>>;
@@ -71,7 +74,20 @@ fn catalogue() -> Vec<Value> {
         release_group(TRON, "TRON: Legacy", "Album", json!(["Soundtrack"])),
         release_group(RAM, "Random Access Memories", "Album", json!([])),
         release_group(DISCOVERY, "Discovery", "Album", json!([])),
+        release_group(ALIVE, "Alive 2007", "Album", json!(["Live"])),
     ]
+}
+
+/// Même album au format `album/lookup` de Lidarr.
+fn lidarr_album(group: &Value) -> Value {
+    json!({
+        "title": group["title"],
+        "foreignAlbumId": group["id"],
+        "releaseDate": group["first-release-date"],
+        "albumType": group["primary-type"],
+        "secondaryTypes": group["secondary-types"],
+        "artist": { "artistName": "Daft Punk", "foreignArtistId": ARTIST }
+    })
 }
 
 async fn musicbrainz(world: Shared) -> String {
@@ -212,20 +228,54 @@ async fn lidarr(world: Shared) -> String {
     let lookup = |State(world): State<Shared>,
                   headers: HeaderMap,
                   Query(query): Query<HashMap<String, String>>| async move {
+        let mut world = world.lock().unwrap();
+        if let Some(response) = guard(&world, &headers) {
+            return response;
+        }
+        let term = &query["term"];
+        if let Some(mbid) = term.strip_prefix("lidarr:") {
+            let found: Vec<Value> = if world.unknown.iter().any(|id| id == mbid) {
+                Vec::new()
+            } else {
+                catalogue()
+                    .iter()
+                    .filter(|group| group["id"] == mbid)
+                    .map(lidarr_album)
+                    .collect()
+            };
+            return Json(json!(found)).into_response();
+        }
+        world.lidarr_search_hits += 1;
+        let words: Vec<String> = term
+            .to_lowercase()
+            .split_whitespace()
+            .map(str::to_string)
+            .collect();
+        let found: Vec<Value> = catalogue()
+            .iter()
+            .filter(|group| {
+                let haystack = format!(
+                    "{} daft punk",
+                    group["title"].as_str().unwrap_or_default().to_lowercase()
+                );
+                words.iter().all(|word| haystack.contains(word))
+            })
+            .map(lidarr_album)
+            .collect();
+        Json(json!(found)).into_response()
+    };
+    let artist_lookup = |State(world): State<Shared>,
+                         headers: HeaderMap,
+                         Query(query): Query<HashMap<String, String>>| async move {
         let world = world.lock().unwrap();
         if let Some(response) = guard(&world, &headers) {
             return response;
         }
-        let mbid = query["term"].trim_start_matches("lidarr:").to_string();
-        if world.unknown.contains(&mbid) {
-            return Json(json!([])).into_response();
+        if query["term"].to_lowercase().contains("daft") {
+            Json(json!([{ "artistName": "Daft Punk", "foreignArtistId": ARTIST }])).into_response()
+        } else {
+            Json(json!([])).into_response()
         }
-        Json(json!([{
-            "title": "from lookup",
-            "foreignAlbumId": mbid,
-            "artist": { "artistName": "Daft Punk", "foreignArtistId": "artist-mbid" }
-        }]))
-        .into_response()
     };
     let monitor = |State(world): State<Shared>, headers: HeaderMap, Json(body): Json<Value>| async move {
         let mut world = world.lock().unwrap();
@@ -268,6 +318,7 @@ async fn lidarr(world: Shared) -> String {
         Router::new()
             .route("/api/v1/album", get(list).post(add))
             .route("/api/v1/album/lookup", get(lookup))
+            .route("/api/v1/artist/lookup", get(artist_lookup))
             .route("/api/v1/album/monitor", put(monitor))
             .route("/api/v1/album/{id}", get(one))
             .route("/api/v1/command", post(command))
@@ -407,9 +458,8 @@ impl Harness {
 }
 
 #[tokio::test]
-async fn search_marks_local_albums_and_survives_a_busy_musicbrainz() {
+async fn search_goes_through_lidarr_and_is_cached() {
     let h = Harness::new().await;
-    h.world(|w| w.musicbrainz_busy = 3);
     let body = h
         .get("/api/requests/search?q=daft%20format:flac", &h.admin)
         .await;
@@ -424,16 +474,17 @@ async fn search_marks_local_albums_and_survives_a_busy_musicbrainz() {
     let discovery = albums.iter().find(|a| a["mbid"] == DISCOVERY).unwrap();
     assert_eq!(discovery["available"], true);
     assert_eq!(discovery["album_id"], "nav-discovery");
+    assert_eq!(h.world(|w| w.lidarr_search_hits), 1);
     assert_eq!(
         h.world(|w| w.musicbrainz_hits),
-        4,
-        "trois essais refusés puis un réussi"
+        0,
+        "Lidarr sert la recherche sans appeler MusicBrainz"
     );
 
     h.get("/api/requests/search?q=DAFT", &h.admin).await;
     assert_eq!(
-        h.world(|w| w.musicbrainz_hits),
-        4,
+        h.world(|w| w.lidarr_search_hits),
+        1,
         "la recherche est en cache"
     );
 
@@ -443,6 +494,98 @@ async fn search_marks_local_albums_and_survives_a_busy_musicbrainz() {
     assert_eq!(status, StatusCode::CREATED, "{body}");
     assert_eq!(body["request"]["title"], "Random Access Memories");
     assert_eq!(body["request"]["artist"], "Daft Punk");
+}
+
+#[tokio::test]
+async fn search_falls_back_to_busy_musicbrainz_when_lidarr_fails() {
+    let h = Harness::new().await;
+    h.world(|w| {
+        w.lidarr_down = true;
+        w.musicbrainz_busy = 3;
+    });
+    let body = h
+        .get("/api/requests/search?q=daft%20format:flac", &h.admin)
+        .await;
+    let albums = body["albums"].as_array().unwrap();
+    assert_eq!(albums[0]["title"], "Random Access Memories");
+    assert_eq!(albums.len(), 4);
+    assert_eq!(
+        h.world(|w| w.musicbrainz_hits),
+        4,
+        "trois essais refusés puis un réussi"
+    );
+    assert_eq!(h.world(|w| w.lidarr_search_hits), 0);
+}
+
+/// Réécrit le cache de recherche « daft » en entrée expirée avec un titre témoin.
+fn make_search_cache_stale(h: &Harness, title: &str) -> std::path::PathBuf {
+    let key = sevenmi_core::crypto::sha256_hex("daft");
+    let path = h
+        .app
+        .state
+        .config
+        .cache_dir
+        .join("metadata")
+        .join(format!("search-{}.json", &key[..32]));
+    let raw = std::fs::read_to_string(&path).expect("cache de recherche");
+    let mut cached: Value = serde_json::from_str(&raw).unwrap();
+    cached["albums"][0]["title"] = json!(title);
+    cached["fetched_at"] = json!(1);
+    std::fs::write(&path, serde_json::to_vec(&cached).unwrap()).unwrap();
+    path
+}
+
+#[tokio::test]
+async fn stale_search_cache_is_served_immediately_and_refreshed_in_background() {
+    let h = Harness::new().await;
+    h.get("/api/requests/search?q=daft", &h.admin).await;
+    assert_eq!(h.world(|w| w.lidarr_search_hits), 1);
+    let path = make_search_cache_stale(&h, "Titre en cache");
+
+    let body = h.get("/api/requests/search?q=daft", &h.admin).await;
+    assert_eq!(
+        body["albums"][0]["title"], "Titre en cache",
+        "l'entrée expirée est servie sans attendre le réseau"
+    );
+
+    let mut refreshed = false;
+    for _ in 0..100 {
+        if let Ok(raw) = std::fs::read_to_string(&path)
+            && let Ok(value) = serde_json::from_str::<Value>(&raw)
+            && value["fetched_at"].as_i64().unwrap_or(0) > 1
+        {
+            refreshed = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(
+        refreshed,
+        "le rafraîchissement en arrière-plan a réécrit le cache"
+    );
+
+    let body = h.get("/api/requests/search?q=daft", &h.admin).await;
+    assert_eq!(body["albums"][0]["title"], "Random Access Memories");
+    assert_eq!(h.world(|w| w.lidarr_search_hits), 2);
+}
+
+#[tokio::test]
+async fn stale_search_cache_survives_a_provider_outage() {
+    let h = Harness::new().await;
+    h.get("/api/requests/search?q=daft", &h.admin).await;
+    make_search_cache_stale(&h, "Titre en cache");
+    h.world(|w| {
+        w.lidarr_down = true;
+        w.musicbrainz_busy = 100;
+    });
+
+    let started = Instant::now();
+    let body = h.get("/api/requests/search?q=daft", &h.admin).await;
+    assert_eq!(body["albums"][0]["title"], "Titre en cache");
+    assert!(
+        started.elapsed() < Duration::from_secs(1),
+        "pas de nouvelles tentatives bloquantes quand un cache expiré existe"
+    );
 }
 
 #[tokio::test]
@@ -889,17 +1032,35 @@ async fn everything_is_quiet_without_lidarr() {
     h.sync().await;
 }
 
+#[derive(Default)]
+struct CoverHits {
+    caa: usize,
+    itunes: usize,
+    itunes_image: usize,
+    deezer: usize,
+    deezer_image: usize,
+}
+
+fn host_base(headers: &HeaderMap) -> String {
+    let host = headers
+        .get("host")
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("127.0.0.1");
+    format!("http://{host}")
+}
+
 #[tokio::test]
-async fn remote_covers_are_proxied_cached_and_validated() {
-    let hits: Arc<Mutex<usize>> = Arc::default();
-    let counter = hits.clone();
+async fn remote_covers_prefer_high_resolution_and_fall_back_when_missing() {
+    let hits: Arc<Mutex<CoverHits>> = Arc::default();
+
+    let caa_counter = hits.clone();
     let covers = serve(Router::new().route(
-        "/release-group/{mbid}/front-250",
+        "/release-group/{mbid}/front-1200",
         get(move |Path(mbid): Path<String>| {
-            *counter.lock().unwrap() += 1;
+            caa_counter.lock().unwrap().caa += 1;
             async move {
                 match mbid.as_str() {
-                    RAM => ([("content-type", "image/jpeg")], "JPEG").into_response(),
+                    RAM => ([("content-type", "image/jpeg")], "CAA-1200").into_response(),
                     TRON => ([("content-type", "text/html")], "<html>").into_response(),
                     _ => StatusCode::NOT_FOUND.into_response(),
                 }
@@ -907,7 +1068,88 @@ async fn remote_covers_are_proxied_cached_and_validated() {
         }),
     ))
     .await;
-    let h = Harness::with(|config| config.coverart_url = covers).await;
+
+    let itunes_counter = hits.clone();
+    let itunes_search = move |headers: HeaderMap, Query(query): Query<HashMap<String, String>>| {
+        let counter = itunes_counter.clone();
+        async move {
+            counter.lock().unwrap().itunes += 1;
+            let term = query["term"].to_lowercase();
+            if term.contains("discovery") {
+                let base = host_base(&headers);
+                Json(json!({
+                    "resultCount": 1,
+                    "results": [{
+                        "collectionName": "Discovery",
+                        "artistName": "Daft Punk",
+                        "artworkUrl100": format!("{base}/art/100x100bb.jpg")
+                    }]
+                }))
+            } else {
+                Json(json!({ "resultCount": 0, "results": [] }))
+            }
+        }
+    };
+    let itunes_image_counter = hits.clone();
+    let itunes = serve(Router::new().route("/search", get(itunes_search)).route(
+        "/art/{file}",
+        get(move |Path(file): Path<String>| {
+            let counter = itunes_image_counter.clone();
+            async move {
+                if file != "2000x2000bb.jpg" {
+                    return StatusCode::NOT_FOUND.into_response();
+                }
+                counter.lock().unwrap().itunes_image += 1;
+                ([("content-type", "image/png")], "ITUNES-2000").into_response()
+            }
+        }),
+    ))
+    .await;
+
+    let deezer_counter = hits.clone();
+    let deezer_search = move |headers: HeaderMap, Query(query): Query<HashMap<String, String>>| {
+        let counter = deezer_counter.clone();
+        async move {
+            counter.lock().unwrap().deezer += 1;
+            let term = query["q"].to_lowercase();
+            if term.contains("alive") {
+                let base = host_base(&headers);
+                Json(json!({
+                    "data": [{
+                        "title": "Alive 2007",
+                        "artist": { "name": "Daft Punk" },
+                        "cover_xl": format!("{base}/dzxl.jpg"),
+                        "cover_big": format!("{base}/dz500.jpg")
+                    }]
+                }))
+            } else {
+                Json(json!({ "data": [] }))
+            }
+        }
+    };
+    let deezer_image_counter = hits.clone();
+    let deezer = serve(
+        Router::new()
+            .route("/search/album", get(deezer_search))
+            .route(
+                "/dzxl.jpg",
+                get(move || {
+                    let counter = deezer_image_counter.clone();
+                    async move {
+                        counter.lock().unwrap().deezer_image += 1;
+                        ([("content-type", "image/jpeg")], "DEEZER-XL").into_response()
+                    }
+                }),
+            ),
+    )
+    .await;
+
+    let h = Harness::with(|config| {
+        config.coverart_url = covers;
+        config.itunes_url = itunes;
+        config.deezer_url = deezer;
+    })
+    .await;
     let fetch = |mbid: &'static str| {
         let request = with_cookie(
             Request::get(format!("/api/requests/cover/{mbid}"))
@@ -917,17 +1159,44 @@ async fn remote_covers_are_proxied_cached_and_validated() {
         );
         h.app.send(request)
     };
+
     for _ in 0..2 {
+        // Cover Art Archive en 1200 px.
         let response = fetch(RAM).await;
         assert_eq!(response.headers()["content-type"], "image/jpeg");
-        assert_eq!(common::response_bytes(response).await, b"JPEG");
-        assert_eq!(fetch(DISCOVERY).await.status(), StatusCode::NOT_FOUND);
+        assert_eq!(common::response_bytes(response).await, b"CAA-1200");
+        // CAA absent : repli iTunes en 2000 px.
+        let response = fetch(DISCOVERY).await;
+        assert_eq!(response.headers()["content-type"], "image/png");
+        assert_eq!(common::response_bytes(response).await, b"ITUNES-2000");
+        // CAA et iTunes absents : repli Deezer en 1000 px.
+        let response = fetch(ALIVE).await;
+        assert_eq!(response.headers()["content-type"], "image/jpeg");
+        assert_eq!(common::response_bytes(response).await, b"DEEZER-XL");
+        // Introuvable partout : absence mise en cache.
+        assert_eq!(fetch(ARTIST).await.status(), StatusCode::NOT_FOUND);
     }
-    assert_eq!(
-        *hits.lock().unwrap(),
-        2,
-        "pochette et absence sont en cache"
-    );
-    assert_eq!(fetch(TRON).await.status(), StatusCode::BAD_GATEWAY);
+    {
+        let counts = hits.lock().unwrap();
+        assert_eq!(
+            counts.caa, 4,
+            "les pochettes trouvées et absentes sont en cache"
+        );
+        assert_eq!(counts.itunes, 2);
+        assert_eq!(counts.itunes_image, 1);
+        assert_eq!(counts.deezer, 1);
+        assert_eq!(counts.deezer_image, 1);
+    }
+
+    // CAA en panne (HTML) sans autre source : erreur, jamais mise en cache en absence.
+    for _ in 0..2 {
+        assert_eq!(fetch(TRON).await.status(), StatusCode::BAD_GATEWAY);
+    }
+    {
+        let counts = hits.lock().unwrap();
+        assert_eq!(counts.caa, 6);
+        assert_eq!(counts.itunes, 4);
+        assert_eq!(counts.deezer, 3);
+    }
     assert_eq!(fetch("not-a-uuid").await.status(), StatusCode::BAD_REQUEST);
 }

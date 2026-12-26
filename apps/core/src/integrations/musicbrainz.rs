@@ -1,6 +1,5 @@
 use std::{
     collections::HashMap,
-    path::PathBuf,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -8,15 +7,10 @@ use std::{
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use tokio::sync::Mutex;
 
-use crate::{
-    crypto::{now_unix, sha256_hex},
-    error::ApiError,
-    state::AppState,
-};
+use crate::{error::ApiError, state::AppState};
 
 const MB_TIMEOUT: Duration = Duration::from_secs(10);
 const MIN_INTERVAL: Duration = Duration::from_millis(1000);
-const CACHE_TTL_SECS: i64 = 15 * 60;
 /// MusicBrainz refuse une partie des requêtes de tout le monde aux heures chargées (503,
 /// `Retry-After: 1`), même sous la limite de débit. `wait_turn` espace déjà les essais.
 const MAX_ATTEMPTS: u32 = 6;
@@ -61,10 +55,40 @@ pub struct MbAlbum {
     pub release_type: Option<String>,
     pub secondary_types: Vec<String>,
     #[serde(default)]
-    score: i64,
+    pub(crate) score: i64,
 }
 
 impl MbAlbum {
+    /// Construit un album normalisé (MusicBrainz ou Lidarr), `None` s'il manque l'essentiel.
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(
+        mbid: impl Into<String>,
+        title: impl Into<String>,
+        artist: impl Into<String>,
+        year: Option<i64>,
+        release_type: Option<String>,
+        secondary_types: Vec<String>,
+        score: i64,
+    ) -> Option<Self> {
+        let mbid = mbid.into().trim().to_string();
+        let title = title.into().trim().to_string();
+        let artist = artist.into().trim().to_string();
+        if mbid.is_empty() || title.is_empty() || artist.is_empty() {
+            return None;
+        }
+        Some(Self {
+            mbid,
+            title,
+            artist,
+            year,
+            release_type: release_type
+                .map(|value| value.trim().to_string())
+                .filter(|value| !value.is_empty()),
+            secondary_types,
+            score,
+        })
+    }
+
     fn from_raw(raw: RawReleaseGroup) -> Option<Self> {
         let score = raw.score.unwrap_or_default();
         let artist: String = raw
@@ -74,23 +98,20 @@ impl MbAlbum {
             .map(|credit| format!("{}{}", credit.name, credit.joinphrase))
             .collect();
         let group = MbReleaseGroup::from(raw);
-        let artist = artist.trim().to_string();
-        if group.id.is_empty() || group.title.is_empty() || artist.is_empty() {
-            return None;
-        }
-        Some(Self {
-            year: group
-                .first_release_date
-                .as_deref()
-                .and_then(|date| date.get(..4))
-                .and_then(|year| year.parse().ok()),
-            mbid: group.id,
-            title: group.title,
+        let year = group
+            .first_release_date
+            .as_deref()
+            .and_then(|date| date.get(..4))
+            .and_then(|year| year.parse().ok());
+        Self::new(
+            group.id,
+            group.title,
             artist,
-            release_type: group.primary_type,
-            secondary_types: group.secondary_types,
+            year,
+            group.primary_type,
+            group.secondary_types,
             score,
-        })
+        )
     }
 
     /// Les albums studio passent avant les lives, remix et compilations, et l'artiste
@@ -118,6 +139,12 @@ fn compact(value: &str) -> String {
         .collect()
 }
 
+/// Trie les albums par pertinence (score du fournisseur ajusté par le type et la correspondance).
+pub(crate) fn rank_albums(albums: &mut [MbAlbum], words: &[String]) {
+    let wanted = compact(&words.concat());
+    albums.sort_by_key(|album| std::cmp::Reverse(album.rank(&wanted)));
+}
+
 fn search_query(words: &[String]) -> String {
     let clauses: Vec<String> = words
         .iter()
@@ -131,18 +158,6 @@ fn search_query(words: &[String]) -> String {
         "{} AND (primarytype:album OR primarytype:ep OR primarytype:single)",
         clauses.join(" AND ")
     )
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-struct CachedSearch {
-    fetched_at: i64,
-    albums: Vec<MbAlbum>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-struct CachedReleaseGroups {
-    fetched_at: i64,
-    release_groups: Vec<MbReleaseGroup>,
 }
 
 const MAX_KNOWN_ALBUMS: usize = 5_000;
@@ -165,21 +180,21 @@ impl KnownAlbums {
     }
 }
 
+/// Accès direct à l'API MusicBrainz (limite 1 requête/seconde, nouvelles tentatives sur 429/503).
+/// Le cache et le repli Lidarr sont gérés par `integrations::metadata`.
 #[derive(Clone)]
 pub struct MusicBrainzClient {
     http: reqwest::Client,
     base_url: String,
     user_agent: String,
-    cache_dir: PathBuf,
     gate: Arc<Mutex<Instant>>,
     known: KnownAlbums,
 }
 
 impl MusicBrainzClient {
-    pub async fn request_artist_release_groups(
+    pub async fn artist_release_groups(
         &self,
         mbid: &str,
-        refresh: bool,
     ) -> Result<Vec<MbReleaseGroup>, MusicBrainzError> {
         let mbid = mbid.trim();
         if mbid.is_empty()
@@ -187,18 +202,6 @@ impl MusicBrainzClient {
             || !mbid.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
         {
             return Err(MusicBrainzError::Decode("invalid MBID".to_string()));
-        }
-
-        let cache_path = self
-            .cache_dir
-            .join("musicbrainz")
-            .join(format!("artist-{mbid}.json"));
-        if !refresh
-            && let Ok(raw) = std::fs::read_to_string(&cache_path)
-            && let Ok(cached) = serde_json::from_str::<CachedReleaseGroups>(&raw)
-            && cached.fetched_at + CACHE_TTL_SECS > now_unix()
-        {
-            return Ok(cached.release_groups);
         }
 
         let payload: RawReleaseGroupResponse = self
@@ -227,20 +230,6 @@ impl MusicBrainzClient {
                 .then_with(|| left.title.to_lowercase().cmp(&right.title.to_lowercase()))
         });
         groups.dedup_by(|left, right| left.id == right.id);
-
-        let cached = CachedReleaseGroups {
-            fetched_at: now_unix(),
-            release_groups: groups.clone(),
-        };
-        if let Some(parent) = cache_path.parent()
-            && let Err(error) = std::fs::create_dir_all(parent)
-        {
-            tracing::warn!(%error, "création dossier cache MusicBrainz impossible");
-        } else if let Ok(serialized) = serde_json::to_vec(&cached)
-            && let Err(error) = std::fs::write(&cache_path, serialized)
-        {
-            tracing::warn!(%error, "écriture cache MusicBrainz impossible");
-        }
 
         Ok(groups)
     }
@@ -277,19 +266,6 @@ impl MusicBrainzClient {
         if words.is_empty() {
             return Ok(Vec::new());
         }
-        let key = sha256_hex(&words.join(" ").to_lowercase());
-        let cache_path = self
-            .cache_dir
-            .join("musicbrainz")
-            .join(format!("search-{}.json", &key[..32]));
-        if let Ok(raw) = std::fs::read_to_string(&cache_path)
-            && let Ok(cached) = serde_json::from_str::<CachedSearch>(&raw)
-            && cached.fetched_at + CACHE_TTL_SECS > now_unix()
-        {
-            self.known.remember(cached.albums.iter().cloned());
-            return Ok(cached.albums);
-        }
-
         let payload: RawReleaseGroupResponse = self
             .get(
                 "release-group",
@@ -302,28 +278,12 @@ impl MusicBrainzClient {
             .into_iter()
             .filter_map(MbAlbum::from_raw)
             .collect();
-        let wanted = compact(&words.concat());
-        albums.sort_by_key(|album| std::cmp::Reverse(album.rank(&wanted)));
-
-        self.known.remember(albums.iter().cloned());
-        let cached = CachedSearch {
-            fetched_at: now_unix(),
-            albums: albums.clone(),
-        };
-        if let Some(parent) = cache_path.parent()
-            && std::fs::create_dir_all(parent).is_ok()
-            && let Ok(serialized) = serde_json::to_vec(&cached)
-            && let Err(error) = std::fs::write(&cache_path, serialized)
-        {
-            tracing::warn!(%error, "écriture cache recherche MusicBrainz impossible");
-        }
+        rank_albums(&mut albums, words);
+        self.remember_albums(albums.iter().cloned());
         Ok(albums)
     }
 
     pub async fn release_group(&self, mbid: &str) -> Result<Option<MbAlbum>, MusicBrainzError> {
-        if let Some(album) = self.known.get(mbid) {
-            return Ok(Some(album));
-        }
         let result: Result<RawReleaseGroup, _> = self
             .get(
                 &format!("release-group/{mbid}"),
@@ -331,10 +291,24 @@ impl MusicBrainzClient {
             )
             .await;
         match result {
-            Ok(raw) => Ok(MbAlbum::from_raw(raw)),
+            Ok(raw) => {
+                let album = MbAlbum::from_raw(raw);
+                if let Some(album) = &album {
+                    self.remember_albums([album.clone()]);
+                }
+                Ok(album)
+            }
             Err(MusicBrainzError::Status(400 | 404)) => Ok(None),
             Err(error) => Err(error),
         }
+    }
+
+    pub fn remember_albums(&self, albums: impl IntoIterator<Item = MbAlbum>) {
+        self.known.remember(albums);
+    }
+
+    pub fn known_album(&self, mbid: &str) -> Option<MbAlbum> {
+        self.known.get(mbid)
     }
 
     async fn get<T: DeserializeOwned>(
@@ -455,7 +429,6 @@ pub fn musicbrainz_client(state: &AppState) -> MusicBrainzClient {
         http: state.http.clone(),
         base_url: state.config.musicbrainz_url.clone(),
         user_agent: state.config.musicbrainz_user_agent.clone(),
-        cache_dir: state.config.cache_dir.clone(),
         gate: state.musicbrainz_gate.clone(),
         known: state.musicbrainz_albums.clone(),
     }

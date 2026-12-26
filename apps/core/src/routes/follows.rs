@@ -11,7 +11,7 @@ use crate::{
     auth::CurrentUser,
     crypto::now_unix,
     error::ApiError,
-    integrations::{musicbrainz::musicbrainz_client, subsonic_client},
+    integrations::{metadata::metadata_client, subsonic_client},
     requests,
     routes::requests::remote_artwork_url,
     state::AppState,
@@ -255,11 +255,11 @@ pub async fn follow_releases(
     }
 
     let request_states = requests::states_by_mbid(&state).await?;
-    let mb = musicbrainz_client(&state);
+    let metadata = metadata_client(&state);
     for follow in &follows {
         let mut mbid = non_empty(follow.mbid.clone());
         if mbid.is_none() {
-            match mb.lookup_artist_mbid(&follow.artist_name).await {
+            match metadata.lookup_artist_mbid(&follow.artist_name).await {
                 Ok(found) => {
                     if let Some(found) = found {
                         mbid = Some(found.clone());
@@ -285,7 +285,7 @@ pub async fn follow_releases(
         let Some(mbid) = mbid else {
             continue;
         };
-        match mb.request_artist_release_groups(&mbid, refresh).await {
+        match metadata.artist_release_groups(&mbid, refresh).await {
             Ok(groups) => {
                 for group in groups {
                     if local_titles
