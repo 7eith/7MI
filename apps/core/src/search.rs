@@ -327,7 +327,27 @@ pub async fn reindex_library(state: &AppState) -> Result<ReindexStats, ApiError>
             "track" => tracks_count += 1,
             _ => {}
         }
-        sqlx::query(
+        insert_doc(&mut tx, id, doc, now).await?;
+    }
+    tx.commit()
+        .await
+        .map_err(|error| ApiError::internal_from("validation réindexation", error))?;
+
+    Ok(ReindexStats {
+        items: docs.len(),
+        artists: artists_count,
+        albums: albums_count,
+        tracks: tracks_count,
+    })
+}
+
+async fn insert_doc(
+    tx: &mut sqlx::SqliteConnection,
+    id: i64,
+    doc: &IndexDoc,
+    now: i64,
+) -> Result<(), ApiError> {
+    sqlx::query(
             "INSERT INTO search_items \
              (id, kind, ref_id, title, album, artist, year, genre, format, duration, \
               artwork_url, cover_art, track_id, album_id, artist_id, lyrics, music_brainz_id, updated_at) \
@@ -355,31 +375,62 @@ pub async fn reindex_library(state: &AppState) -> Result<ReindexStats, ApiError>
         .await
         .map_err(|error| ApiError::internal_from("insertion métadonnées recherche", error))?;
 
-        sqlx::query(
-            "INSERT INTO search_fts (rowid, kind, ref_id, title, album, artist, lyrics) \
+    sqlx::query(
+        "INSERT INTO search_fts (rowid, kind, ref_id, title, album, artist, lyrics) \
              VALUES (?, ?, ?, ?, ?, ?, ?)",
-        )
-        .bind(id)
-        .bind(&doc.kind)
-        .bind(&doc.ref_id)
-        .bind(&doc.title)
-        .bind(&doc.album)
-        .bind(&doc.artist)
-        .bind(&doc.lyrics)
-        .execute(&mut *tx)
+    )
+    .bind(id)
+    .bind(&doc.kind)
+    .bind(&doc.ref_id)
+    .bind(&doc.title)
+    .bind(&doc.album)
+    .bind(&doc.artist)
+    .bind(&doc.lyrics)
+    .execute(&mut *tx)
+    .await
+    .map_err(|error| ApiError::internal_from("insertion index FTS", error))?;
+    Ok(())
+}
+
+/// Ajoute un album et ses morceaux à l'index sans tout reconstruire.
+pub async fn index_album(state: &AppState, album_id: &str) -> Result<(), ApiError> {
+    if !is_indexed(state).await? {
+        return Ok(());
+    }
+    let (album, tracks) = subsonic_client(state).await?.get_album(album_id).await?;
+    let mut docs = vec![IndexDoc::from_album(&album)];
+    docs.extend(
+        tracks
+            .iter()
+            .map(|track| IndexDoc::from_track(track, String::new())),
+    );
+
+    let mut tx = state
+        .db
+        .begin()
         .await
-        .map_err(|error| ApiError::internal_from("insertion index FTS", error))?;
+        .map_err(|error| ApiError::internal_from("transaction indexation album", error))?;
+    let now = now_unix();
+    for doc in &docs {
+        let known: Option<i64> =
+            sqlx::query_scalar("SELECT id FROM search_items WHERE kind = ? AND ref_id = ?")
+                .bind(&doc.kind)
+                .bind(&doc.ref_id)
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(|error| ApiError::internal_from("lecture index album", error))?;
+        if known.is_some() {
+            continue;
+        }
+        let id: i64 = sqlx::query_scalar("SELECT COALESCE(MAX(id), 0) + 1 FROM search_items")
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(|error| ApiError::internal_from("identifiant index album", error))?;
+        insert_doc(&mut tx, id, doc, now).await?;
     }
     tx.commit()
         .await
-        .map_err(|error| ApiError::internal_from("validation réindexation", error))?;
-
-    Ok(ReindexStats {
-        items: docs.len(),
-        artists: artists_count,
-        albums: albums_count,
-        tracks: tracks_count,
-    })
+        .map_err(|error| ApiError::internal_from("validation indexation album", error))
 }
 
 struct IndexDoc {

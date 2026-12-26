@@ -41,6 +41,7 @@ pub struct Config {
     pub lidarr_api_key: Option<String>,
     pub musicbrainz_url: String,
     pub musicbrainz_user_agent: String,
+    pub coverart_url: String,
     pub lrclib_url: String,
 }
 
@@ -117,6 +118,10 @@ impl Config {
             .to_string();
         let musicbrainz_user_agent = string_env("MUSICBRAINZ_USER_AGENT")
             .unwrap_or_else(|| "7MI/0.1 (contact@example.com)".to_string());
+        let coverart_url = string_env("COVERART_URL")
+            .unwrap_or_else(|| "https://coverartarchive.org".to_string())
+            .trim_end_matches('/')
+            .to_string();
         let lrclib_url =
             string_env("LRCLIB_URL").unwrap_or_else(|| "https://lrclib.net".to_string());
 
@@ -142,6 +147,7 @@ impl Config {
             lidarr_api_key,
             musicbrainz_url,
             musicbrainz_user_agent,
+            coverart_url,
             lrclib_url,
         })
     }

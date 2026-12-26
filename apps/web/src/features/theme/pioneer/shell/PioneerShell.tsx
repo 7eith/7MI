@@ -3,6 +3,7 @@ import {
   Car,
   ChevronLeft,
   ChevronRight,
+  CloudDownload,
   House,
   ListMusic,
   Search,
@@ -112,6 +113,14 @@ function GlobalNav() {
         >
           {online || health.isLoading ? <Wifi /> : <WifiOff />}
         </span>
+        <button
+          type="button"
+          aria-label={t('nav.requests')}
+          title={t('nav.requests')}
+          onClick={() => navigate('/requests')}
+        >
+          <CloudDownload />
+        </button>
         {user.role === 'admin' ? (
           <button type="button" aria-label={t('nav.admin')} title={t('nav.admin')} onClick={() => navigate('/admin')}>
             <Shield />

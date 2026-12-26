@@ -12,6 +12,8 @@ use crate::{
     crypto::now_unix,
     error::ApiError,
     integrations::{musicbrainz::musicbrainz_client, subsonic_client},
+    requests,
+    routes::requests::remote_artwork_url,
     state::AppState,
 };
 
@@ -50,6 +52,7 @@ pub struct FollowedRelease {
     pub source: &'static str,
     pub available: bool,
     pub release_type: Option<String>,
+    pub request_state: Option<String>,
 }
 
 #[derive(Deserialize, Default)]
@@ -118,7 +121,7 @@ pub async fn toggle_follow(
         && let Ok((artist, _)) = client.get_artist(&artist_id).await
     {
         artist_name = artist_name.or(Some(clean_text(&artist.name)).filter(|v| !v.is_empty()));
-        mbid = mbid.or(artist.music_brainz_id);
+        mbid = mbid.or(non_empty(artist.music_brainz_id));
         cover_art = cover_art.or(artist.cover_art);
     }
 
@@ -240,6 +243,7 @@ pub async fn follow_releases(
                             source: "library",
                             available: true,
                             release_type: Some("Album".to_string()),
+                            request_state: None,
                         });
                     }
                 }
@@ -250,9 +254,10 @@ pub async fn follow_releases(
         }
     }
 
+    let request_states = requests::states_by_mbid(&state).await?;
     let mb = musicbrainz_client(&state);
     for follow in &follows {
-        let mut mbid = follow.mbid.clone();
+        let mut mbid = non_empty(follow.mbid.clone());
         if mbid.is_none() {
             match mb.lookup_artist_mbid(&follow.artist_name).await {
                 Ok(found) => {
@@ -294,6 +299,7 @@ pub async fn follow_releases(
                         .and_then(|date| date.get(..4))
                         .and_then(|year| year.parse::<i64>().ok());
                     releases.push(FollowedRelease {
+                        request_state: request_states.get(&group.id).cloned(),
                         id: format!("mb:{}", group.id),
                         artist_id: follow.artist_id.clone(),
                         artist_name: follow.artist_name.clone(),
@@ -301,7 +307,7 @@ pub async fn follow_releases(
                         year,
                         release_date: group.first_release_date,
                         cover_art: None,
-                        artwork_url: None,
+                        artwork_url: Some(remote_artwork_url(&group.id)),
                         album_id: None,
                         mbid: Some(group.id),
                         source: "musicbrainz",
@@ -339,6 +345,11 @@ fn validate_artist_id(value: &str) -> Result<String, ApiError> {
         return Err(ApiError::bad_request("invalid_id", "Invalid identifier"));
     }
     Ok(id.to_string())
+}
+
+/// Navidrome renvoie un MBID vide pour les fichiers sans tag MusicBrainz.
+fn non_empty(value: Option<String>) -> Option<String> {
+    value.filter(|value| !value.trim().is_empty())
 }
 
 fn validate_mbid(value: &str) -> Result<Option<String>, ApiError> {

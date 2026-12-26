@@ -416,7 +416,7 @@ pub async fn cover(
     image_response(bytes.to_vec(), &content_type, &etag)
 }
 
-fn write_cache_file(
+pub(crate) fn write_cache_file(
     dir: &std::path::Path,
     key: &str,
     bytes: &[u8],
@@ -432,7 +432,11 @@ fn write_cache_file(
     Ok(())
 }
 
-fn image_response(bytes: Vec<u8>, content_type: &str, etag: &str) -> Result<Response, ApiError> {
+pub(crate) fn image_response(
+    bytes: Vec<u8>,
+    content_type: &str,
+    etag: &str,
+) -> Result<Response, ApiError> {
     Response::builder()
         .status(StatusCode::OK)
         .header(CONTENT_TYPE, content_type)

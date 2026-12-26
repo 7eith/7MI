@@ -4,10 +4,12 @@ use std::{
 };
 
 use sqlx::SqlitePool;
-use tokio::sync::{Mutex, RwLock};
+use tokio::sync::{Mutex, Notify, RwLock};
 
 use crate::{
-    config::Config, integrations::navidrome::NavidromeCredentials, rate_limit::RateLimiter,
+    config::Config,
+    integrations::{musicbrainz::KnownAlbums, navidrome::NavidromeCredentials},
+    rate_limit::RateLimiter,
 };
 
 #[derive(Clone)]
@@ -23,6 +25,14 @@ pub struct AppState {
     pub lrclib_limiter: Arc<Mutex<RateLimiter>>,
     /// Dernier appel MusicBrainz (respecte la limite 1 requête/seconde).
     pub musicbrainz_gate: Arc<Mutex<Instant>>,
+    /// Albums déjà vus dans une recherche ou une liste de sorties, par MBID.
+    pub musicbrainz_albums: KnownAlbums,
+    /// Recherches distantes par utilisateur.
+    pub remote_search_limiter: Arc<Mutex<RateLimiter>>,
+    /// Sérialise les changements d'état des demandes (quota, doublons, suivi).
+    pub requests_lock: Arc<Mutex<()>>,
+    /// Réveille le suivi des demandes sans attendre le prochain passage.
+    pub requests_wake: Arc<Notify>,
 }
 
 impl AppState {
@@ -41,7 +51,14 @@ impl AppState {
             navidrome: Arc::new(RwLock::new(None)),
             login_limiter: Arc::new(Mutex::new(RateLimiter::new(Duration::from_secs(300), 10))),
             lrclib_limiter: Arc::new(Mutex::new(RateLimiter::new(Duration::from_secs(60), 30))),
+            musicbrainz_albums: KnownAlbums::default(),
             musicbrainz_gate: Arc::new(Mutex::new(Instant::now() - Duration::from_secs(2))),
+            remote_search_limiter: Arc::new(Mutex::new(RateLimiter::new(
+                Duration::from_secs(60),
+                20,
+            ))),
+            requests_lock: Arc::new(Mutex::new(())),
+            requests_wake: Arc::new(Notify::new()),
         }
     }
 }

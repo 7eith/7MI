@@ -3,6 +3,7 @@ import {
   Activity,
   Ban,
   Check,
+  CloudDownload,
   Copy,
   Database,
   HardDrive,
@@ -25,6 +26,7 @@ import {
 import { useEffect, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 
+import { AdminRequests } from '../components/AdminRequests';
 import { EmptyBlock, ErrorBlock, LoadingBlock, PageHeader } from '../components/Feedback';
 import {
   Field,
@@ -50,7 +52,7 @@ import { cn, formatBytes, formatDate, formatRelative, formatUptime, initials } f
 import { getLanguage, translate, useI18n } from '../lib/i18n';
 import type { MessageKey } from '../lib/i18n';
 
-type AdminTab = 'users' | 'sessions' | 'system' | 'audit';
+type AdminTab = 'users' | 'requests' | 'sessions' | 'system' | 'audit';
 
 type NoticeState = { variant: 'success' | 'error' | 'info'; text: string } | null;
 
@@ -1192,7 +1194,7 @@ function SystemTab() {
             detail={
               system.checks.lidarr.configured
                 ? system.checks.lidarr.detail
-                : t('admin.system.lidarrPhase4')
+                : t('admin.system.notConfigured')
             }
           />
         </div>
@@ -1376,6 +1378,7 @@ export function AdminScreen() {
 
   const tabs: Array<{ id: AdminTab; label: string; icon: typeof Users }> = [
     { id: 'users', label: t('admin.tab.users'), icon: Users },
+    { id: 'requests', label: t('admin.tab.requests'), icon: CloudDownload },
     { id: 'sessions', label: t('admin.tab.sessions'), icon: Activity },
     { id: 'system', label: t('admin.tab.system'), icon: Server },
     { id: 'audit', label: t('admin.tab.audit'), icon: ScrollText },
@@ -1416,6 +1419,7 @@ export function AdminScreen() {
       </div>
 
       {tab === 'users' ? <UsersTab /> : null}
+      {tab === 'requests' ? <AdminRequests /> : null}
       {tab === 'sessions' ? <SessionsTab /> : null}
       {tab === 'system' ? <SystemTab /> : null}
       {tab === 'audit' ? <AuditTab /> : null}

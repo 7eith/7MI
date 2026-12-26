@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { RequestControl } from '../../../../components/RequestControl';
 import type { Album, FollowedRelease, HomeResponse, Mix, Playlist } from '../../../../lib/api';
 import { api } from '../../../../lib/api';
 import { useI18n } from '../../../../lib/i18n';
@@ -46,12 +47,14 @@ function Card({
   artwork,
   onOpen,
   onPlay,
+  action,
 }: {
   title: string;
   detail: string;
   artwork: ReactNode;
   onOpen: () => void;
-  onPlay: () => void;
+  onPlay?: () => void;
+  action?: ReactNode;
 }) {
   const { t } = useI18n();
   return (
@@ -61,9 +64,12 @@ function Card({
         <span className="p7-card-title">{title}</span>
         <span className="p7-card-detail">{detail}</span>
       </button>
-      <div className="main-card-PlayButtonContainer">
-        <PlayButton label={t('trackList.playAria', { title })} onClick={onPlay} />
-      </div>
+      {onPlay ? (
+        <div className="main-card-PlayButtonContainer">
+          <PlayButton label={t('trackList.playAria', { title })} onClick={onPlay} />
+        </div>
+      ) : null}
+      {action ? <div className="p7-card-action">{action}</div> : null}
     </div>
   );
 }
@@ -107,6 +113,10 @@ export function PioneerHome({
   );
 
   const recent = home?.recently_added ?? [];
+  // Présentes dans la bibliothèque, ou absentes mais que l'on peut demander.
+  const listedReleases = releases.filter((release) =>
+    release.available ? release.album_id : release.mbid,
+  );
   const shortcuts: Array<{ key: string; title: string; art: ReactNode; active: boolean; open: () => void }> = [
     {
       key: 'liked',
@@ -226,20 +236,37 @@ export function PioneerHome({
           </Shelf>
         ) : null}
 
-        {filter !== 'mixes' && releases.some((release) => release.available && release.album_id) ? (
+        {filter !== 'mixes' && listedReleases.length > 0 ? (
           <Shelf title={t('home.followedReleases')}>
-            {releases
-              .filter((release) => release.available && release.album_id)
-              .map((release) => (
+            {listedReleases.map((release) => {
+              const albumId = release.available ? release.album_id : null;
+              return (
                 <Card
                   key={release.id}
                   title={release.title}
                   detail={release.artist_name}
                   artwork={<Artwork url={release.artwork_url} />}
-                  onOpen={() => openAlbum(release.album_id as string)}
-                  onPlay={() => playAlbum(release.album_id as string)}
+                  onOpen={() =>
+                    albumId
+                      ? openAlbum(albumId)
+                      : navigate(
+                          `/search?q=${encodeURIComponent(`${release.artist_name} ${release.title}`)}`,
+                        )
+                  }
+                  onPlay={albumId ? () => playAlbum(albumId) : undefined}
+                  action={
+                    !albumId && release.mbid ? (
+                      <RequestControl
+                        mbid={release.mbid}
+                        title={release.title}
+                        albumId={null}
+                        state={release.request_state ?? null}
+                      />
+                    ) : null
+                  }
                 />
-              ))}
+              );
+            })}
           </Shelf>
         ) : null}
       </div>

@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { Disc3, Loader2, Mic2, Music2, Search, SlidersHorizontal, Sparkles } from 'lucide-react';
+import { Disc3, Loader2, Mic2, Music2, Search, SlidersHorizontal } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 
@@ -7,6 +7,7 @@ import { AlbumCard } from '../components/AlbumCard';
 import { ArtistCard } from '../components/ArtistCard';
 import { EmptyBlock, ErrorBlock, LoadingBlock } from '../components/Feedback';
 import { inputClass, primaryButtonClass } from '../components/Form';
+import { RemoteAlbums } from '../components/RemoteAlbums';
 import { TrackList } from '../components/TrackList';
 import { api } from '../lib/api';
 import type { Album, Artist, SearchItem, Track } from '../lib/api';
@@ -281,25 +282,8 @@ export function SearchScreen() {
         </div>
       )}
 
-      {q.trim() ? (
-        <section className="mt-8 rounded-2xl border border-dashed border-border-strong bg-surface/60 p-4">
-          <div className="flex items-start gap-3">
-            <span className="grid size-9 shrink-0 place-items-center rounded-xl border border-cyan/20 bg-cyan/8 text-cyan">
-              <Sparkles className="size-4" />
-            </span>
-            <div className="min-w-0">
-              <h2 className="text-sm font-medium text-text">{t('search.remoteTitle')}</h2>
-              <p className="mt-1 text-xs leading-relaxed text-muted">
-                {query.data?.remote.length
-                  ? t(
-                      query.data.remote.length === 1 ? 'search.remoteFound.other' : 'search.remoteFound.one',
-                      { count: query.data.remote.length },
-                    )
-                  : t('search.remoteNotConnected')}
-              </p>
-            </div>
-          </div>
-        </section>
+      {q.trim() && (filter === 'all' || filter === 'album') ? (
+        <RemoteAlbums query={q} />
       ) : null}
     </div>
   );

@@ -32,6 +32,7 @@ pub struct Features {
     pub fts_search: bool,
     pub followed_artists: bool,
     pub pioneer_theme: bool,
+    pub music_requests: bool,
 }
 
 pub async fn get_config(State(state): State<AppState>) -> Result<Json<PublicConfig>, ApiError> {
@@ -41,7 +42,7 @@ pub async fn get_config(State(state): State<AppState>) -> Result<Json<PublicConf
         version: env!("CARGO_PKG_VERSION"),
         api_version: "v1",
         environment: state.config.env.clone(),
-        phase: 3,
+        phase: 4,
         setup_required,
         registration_enabled: state.config.registration_enabled,
         features: Features {
@@ -60,6 +61,8 @@ pub async fn get_config(State(state): State<AppState>) -> Result<Json<PublicConf
             fts_search: true,
             followed_artists: true,
             pioneer_theme: true,
+            music_requests: state.config.lidarr_url.is_some()
+                && state.config.lidarr_api_key.is_some(),
         },
     }))
 }

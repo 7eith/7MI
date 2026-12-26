@@ -1,5 +1,6 @@
 import {
   Car,
+  CloudDownload,
   Disc3,
   Heart,
   Home,
@@ -19,6 +20,7 @@ import { cn, initials } from '../lib/format';
 import { useI18n } from '../lib/i18n';
 import { useLogout } from '../lib/logout';
 import { usePlayer } from '../lib/player';
+import { useRequests } from '../lib/requests';
 import { useRouter } from '../lib/router';
 
 interface NavItem {
@@ -86,6 +88,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { pathname, navigate } = useRouter();
   const { queue } = usePlayer();
   const logout = useLogout();
+  const pendingApprovals = useRequests().data?.access.pending_approvals;
 
   const listenNav: NavItem[] = [
     { label: t('nav.home'), to: '/', icon: Home, active: isActivePath(pathname, '/') },
@@ -105,6 +108,12 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       active: isActivePath(pathname, '/queue'),
       badge: queue.length > 0 ? queue.length : undefined,
     },
+    {
+      label: t('nav.requests'),
+      to: '/requests',
+      icon: CloudDownload,
+      active: isActivePath(pathname, '/requests'),
+    },
     { label: t('nav.car'), to: '/car', icon: Car, active: isActivePath(pathname, '/car') },
   ];
 
@@ -118,6 +127,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       to: '/admin',
       icon: Shield,
       active: isActivePath(pathname, '/admin'),
+      badge: pendingApprovals || undefined,
     });
   }
 
@@ -188,7 +198,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         </div>
         <div className="mt-3 flex items-center gap-2 border-t border-border pt-3 font-mono text-[10px] uppercase tracking-wider text-faint">
           <Disc3 className="size-3.5" />
-          v0.1.0 · phase 3
+          v0.1.0 · phase 4
         </div>
       </div>
     </aside>

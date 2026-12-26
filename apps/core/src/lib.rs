@@ -8,6 +8,7 @@ pub mod integrations;
 pub mod lyrics;
 pub mod mixes;
 pub mod rate_limit;
+pub mod requests;
 pub mod routes;
 pub mod search;
 pub mod state;
@@ -87,6 +88,39 @@ pub fn build_app(state: AppState) -> Router {
         .route(
             "/preferences",
             get(routes::preferences::get_preferences).put(routes::preferences::put_preference),
+        )
+        .route(
+            "/requests",
+            get(routes::requests::list_requests).post(routes::requests::create_request),
+        )
+        .route("/requests/search", get(routes::requests::search_remote))
+        .route(
+            "/requests/cover/{mbid}",
+            get(routes::requests::remote_cover),
+        )
+        .route(
+            "/requests/{id}",
+            get(routes::requests::get_request).delete(routes::requests::cancel_request),
+        )
+        .route(
+            "/requests/{id}/retry",
+            post(routes::requests::retry_request),
+        )
+        .route(
+            "/admin/requests",
+            get(routes::requests::admin_list_requests),
+        )
+        .route(
+            "/admin/requests/settings",
+            get(routes::requests::admin_get_settings).put(routes::requests::admin_put_settings),
+        )
+        .route(
+            "/admin/requests/lidarr",
+            get(routes::requests::admin_lidarr_status),
+        )
+        .route(
+            "/admin/requests/{id}/{action}",
+            post(routes::requests::admin_request_action),
         )
         .route(
             "/admin/users",
