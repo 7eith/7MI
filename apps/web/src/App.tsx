@@ -7,7 +7,7 @@ import { ErrorBlock, LoadingBlock } from './components/Feedback';
 import { PlayerBar } from './components/PlayerBar';
 import { Sidebar } from './components/Sidebar';
 import { Topbar } from './components/Topbar';
-import { ThemeProvider } from './features/theme/pioneer/ThemeProvider';
+import { ThemeProvider, useTheme } from './features/theme/pioneer/ThemeProvider';
 import { api, clearStoredSession, restoreBearerToken } from './lib/api';
 import type { PublicConfig, User } from './lib/api';
 import { AuthContext } from './lib/auth';
@@ -58,6 +58,14 @@ const AlbumScreen = lazy(() =>
 );
 const ArtistScreen = lazy(() =>
   import('./screens/ArtistScreen').then((module) => ({ default: module.ArtistScreen })),
+);
+const LyricsScreen = lazy(() =>
+  import('./screens/LyricsScreen').then((module) => ({ default: module.LyricsScreen })),
+);
+const PioneerShell = lazy(() =>
+  import('./features/theme/pioneer/shell/PioneerShell').then((module) => ({
+    default: module.PioneerShell,
+  })),
 );
 const CarScreen = lazy(() =>
   import('./screens/CarScreen').then((module) => ({ default: module.CarScreen })),
@@ -138,6 +146,7 @@ function RouteContent({ pathname }: { pathname: string }) {
   if (clean === '/settings') return <SettingsScreen />;
   if (clean === '/admin') return <AdminScreen />;
   if (clean === '/car') return <CarScreen />;
+  if (clean === '/lyrics') return <LyricsScreen />;
 
   const albumMatch = clean.match(/^\/albums\/([^/]+)$/);
   if (albumMatch) return <AlbumScreen key={albumMatch[1]} id={decodeParam(albumMatch[1])} />;
@@ -243,12 +252,22 @@ function MainShell() {
 function ShellSwitch() {
   const { t } = useI18n();
   const { pathname } = useRouter();
+  const { fullPioneer } = useTheme();
   const clean = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
   // Le mode voiture est autonome : pas de barre latérale, pas de player bar.
   if (clean === '/car') {
     return (
       <Suspense fallback={<Splash label={t('car.loading')} />}>
         <CarScreen />
+      </Suspense>
+    );
+  }
+  if (fullPioneer) {
+    return (
+      <Suspense fallback={<Splash />}>
+        <PioneerShell>
+          <RouteView pathname={pathname} />
+        </PioneerShell>
       </Suspense>
     );
   }

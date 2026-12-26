@@ -7,6 +7,9 @@ import { FavoriteButton } from '../components/FavoriteButton';
 import { ghostButtonClass, secondaryButtonClass } from '../components/Form';
 import { RatingStars } from '../components/RatingStars';
 import { TrackList } from '../components/TrackList';
+import { useTheme } from '../features/theme/pioneer/ThemeProvider';
+import { Artwork } from '../features/theme/pioneer/shell/Artwork';
+import { EntityView } from '../features/theme/pioneer/shell/EntityView';
 import { api, mediaUrl } from '../lib/api';
 import type { Album } from '../lib/api';
 import { formatDuration } from '../lib/format';
@@ -42,6 +45,7 @@ export function AlbumScreen({ id }: { id: string }) {
   const { t } = useI18n();
   const { back, navigate } = useRouter();
   const { playQueue } = usePlayer();
+  const { fullPioneer } = useTheme();
 
   const query = useQuery({
     queryKey: ['library', 'album', id],
@@ -74,6 +78,53 @@ export function AlbumScreen({ id }: { id: string }) {
           .filter(Boolean)
           .join(' · ')
       : null;
+
+  if (fullPioneer && album) {
+    const trackCount = album.song_count ?? tracks.length;
+    return (
+      <EntityView
+        type={t('album.eyebrow')}
+        title={album.name}
+        artwork={<Artwork url={album.artwork_url} />}
+        tracks={tracks}
+        favorite={{ kind: 'album', id: album.id }}
+        subtitle={
+          <>
+            <Artwork url={album.artwork_url} />
+            {album.artist_id ? (
+              <button
+                type="button"
+                onClick={() => navigate(`/artists/${encodeURIComponent(album.artist_id ?? '')}`)}
+              >
+                {album.artist ?? t('common.unknownArtist')}
+              </button>
+            ) : (
+              <b>{album.artist ?? t('common.unknownArtist')}</b>
+            )}
+            <span>
+              {[
+                album.year,
+                t(trackCount === 1 ? 'pioneer.trackCount.one' : 'pioneer.trackCount.other', {
+                  count: trackCount,
+                }),
+                totalDuration > 0 ? formatDuration(totalDuration) : null,
+                quality,
+              ]
+                .filter(Boolean)
+                .map((part) => ` · ${part}`)
+                .join('')}
+            </span>
+          </>
+        }
+      >
+        {tracks.length > 0 ? (
+          <TrackList tracks={tracks} />
+        ) : (
+          <EmptyBlock title={t('album.noTracksTitle')} description={t('album.noTracksDescription')} />
+        )}
+      </EntityView>
+    );
+  }
 
   return (
     <div>

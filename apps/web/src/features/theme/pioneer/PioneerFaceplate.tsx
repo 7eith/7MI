@@ -97,11 +97,11 @@ export function PioneerFaceplate() {
 
   return (
     <div
-      className="pvfd-root w-full max-w-[1080px] select-none"
-      data-pvfd-tint={settings.tint}
-      data-pvfd-mode={settings.mode}
+      className="pvc-root w-full max-w-[1080px] select-none"
+      data-pvc-tint={settings.tint}
+      data-pvc-mode={settings.mode}
     >
-      <div className="pvfd-faceplate flex flex-col gap-3">
+      <div className="pvc-faceplate flex flex-col gap-3">
         {/* Bandeau supérieur : marque, source, indicateurs, horloge */}
         <div className="flex items-center justify-between gap-3 px-1 text-[11px] font-semibold tracking-[0.16em] text-[#1a2030]">
           <div className="flex items-center gap-3">
@@ -113,7 +113,7 @@ export function PioneerFaceplate() {
           </div>
           <div className="flex items-center gap-3">
             <span className="hidden items-center gap-1.5 sm:inline-flex" aria-label="Network">
-              <span className={online ? 'pvfd-led' : 'pvfd-led pvfd-led-off'} />
+              <span className={online ? 'pvc-led' : 'pvc-led pvc-led-off'} />
               <span className="text-[10px]">{online ? 'ONLINE' : 'OFFLINE'}</span>
             </span>
             <span className="hidden text-[10px] opacity-75 md:inline">{qualityLabel}</span>
@@ -123,12 +123,12 @@ export function PioneerFaceplate() {
 
         {/* Écran principal : métadonnées LCD + OEL + pochette */}
         <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)_auto] md:items-stretch">
-          <div className="pvfd-lcd flex min-w-0 flex-col justify-between gap-2 rounded-lg p-3">
+          <div className="pvc-lcd flex min-w-0 flex-col justify-between gap-2 rounded-lg p-3">
             <div className="min-w-0">
               <p className="font-mono text-[10px] uppercase tracking-[0.2em] opacity-70">
                 {currentTrack ? 'NOW PLAYING' : 'STANDBY'}
               </p>
-              <div className="pvfd-marquee mt-1 text-xl leading-tight font-bold tracking-tight sm:text-2xl">
+              <div className="pvc-marquee mt-1 text-xl leading-tight font-bold tracking-tight sm:text-2xl">
                 <span>{title}</span>
               </div>
               <p className="mt-1 truncate text-sm opacity-90">{artist}</p>
@@ -154,7 +154,7 @@ export function PioneerFaceplate() {
                 disabled={!currentTrack || totalDuration <= 0}
                 onChange={(event) => seek(Number(event.target.value))}
                 aria-label={t('player.seekPosition')}
-                className="pvfd-range mt-1 w-full cursor-pointer disabled:cursor-default disabled:opacity-40"
+                className="pvc-range mt-1 w-full cursor-pointer disabled:cursor-default disabled:opacity-40"
               />
             </div>
           </div>
@@ -167,7 +167,7 @@ export function PioneerFaceplate() {
               animations={settings.animations}
               className="rounded-lg"
             />
-            <div className="pvfd-chassis-panel grid grid-cols-6 gap-1.5 rounded-lg p-1.5">
+            <div className="pvc-chassis-panel grid grid-cols-6 gap-1.5 rounded-lg p-1.5">
               {PRESET_LABELS.map((label, index) => {
                 const track = presets[index];
                 return (
@@ -178,7 +178,7 @@ export function PioneerFaceplate() {
                     aria-current={index === currentIndex ? 'true' : undefined}
                     title={track ? `${label} · ${track.title}` : label}
                     onClick={() => jumpTo(index)}
-                    className="pvfd-preset disabled:opacity-40"
+                    className="pvc-preset disabled:opacity-40"
                   >
                     {label}
                   </button>
@@ -187,7 +187,7 @@ export function PioneerFaceplate() {
             </div>
           </div>
 
-          <div className="pvfd-chassis-panel relative hidden aspect-square w-[8.5rem] shrink-0 overflow-hidden rounded-lg p-1.5 lg:block lg:w-[10rem]">
+          <div className="pvc-chassis-panel relative hidden aspect-square w-[8.5rem] shrink-0 overflow-hidden rounded-lg p-1.5 lg:block lg:w-[10rem]">
             {artwork && !albumFailed ? (
               <img
                 src={artwork}
@@ -198,7 +198,7 @@ export function PioneerFaceplate() {
                 className="size-full rounded-md border border-black/40 object-cover"
               />
             ) : (
-              <div className="pvfd-lcd grid size-full place-items-center rounded-md">
+              <div className="pvc-lcd grid size-full place-items-center rounded-md">
                 <Disc3 className="size-12 opacity-70" />
               </div>
             )}
@@ -206,13 +206,13 @@ export function PioneerFaceplate() {
         </div>
 
         {/* Commandes : boutons matériels (≥ 48 px), transport, volume */}
-        <div className="pvfd-chassis-panel flex flex-wrap items-center justify-between gap-3 rounded-xl p-2.5">
+        <div className="pvc-chassis-panel flex flex-wrap items-center justify-between gap-3 rounded-xl p-2.5">
           <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               onClick={toggleAtt}
               aria-pressed={att}
-              className="pvfd-button px-3 text-xs"
+              className="pvc-button px-3 text-xs"
               title={t('car.attHint')}
             >
               ATT
@@ -221,7 +221,7 @@ export function PioneerFaceplate() {
               type="button"
               onClick={() => updateSettings({ dim: !settings.dim })}
               aria-pressed={settings.dim}
-              className="pvfd-button px-3 text-xs"
+              className="pvc-button px-3 text-xs"
               title={t('car.dimHint')}
             >
               DIM
@@ -229,7 +229,7 @@ export function PioneerFaceplate() {
             <button
               type="button"
               onClick={() => navigate('/queue')}
-              className="pvfd-button px-3 text-xs"
+              className="pvc-button px-3 text-xs"
               title={t('player.queue')}
               aria-label={t('player.queue')}
             >
@@ -239,7 +239,7 @@ export function PioneerFaceplate() {
               type="button"
               onClick={() => updateSettings({ pulse: !settings.pulse })}
               aria-pressed={settings.pulse}
-              className="pvfd-button px-3 text-xs"
+              className="pvc-button px-3 text-xs"
               title={t('car.pulseHint')}
             >
               PULSE
@@ -247,7 +247,7 @@ export function PioneerFaceplate() {
             <button
               type="button"
               onClick={() => updateSettings({ clip: nextClip(settings.clip, 1) })}
-              className="pvfd-button px-3 text-xs"
+              className="pvc-button px-3 text-xs"
               title={t('car.clipHint')}
             >
               OEL
@@ -258,7 +258,7 @@ export function PioneerFaceplate() {
                 updateSettings({ mode: settings.mode === 'FULL' ? 'ECO' : 'FULL' })
               }
               aria-pressed={settings.mode === 'ECO'}
-              className="pvfd-button px-3 text-xs"
+              className="pvc-button px-3 text-xs"
               title={t('car.modeHint')}
             >
               {settings.mode}
@@ -271,7 +271,7 @@ export function PioneerFaceplate() {
               onClick={prev}
               disabled={!currentTrack}
               aria-label={t('player.previous')}
-              className="pvfd-button grid place-items-center px-3"
+              className="pvc-button grid place-items-center px-3"
             >
               <SkipBack className="size-5 fill-current" />
             </button>
@@ -280,7 +280,7 @@ export function PioneerFaceplate() {
               onClick={togglePlay}
               disabled={!currentTrack}
               aria-label={isPlaying ? t('player.pause') : t('player.play')}
-              className="pvfd-button pvfd-button-active grid size-14 place-items-center rounded-full"
+              className="pvc-button pvc-button-active grid size-14 place-items-center rounded-full"
             >
               {isPlaying ? (
                 <Pause className="size-6 fill-current" />
@@ -293,19 +293,19 @@ export function PioneerFaceplate() {
               onClick={next}
               disabled={!currentTrack}
               aria-label={t('player.next')}
-              className="pvfd-button grid place-items-center px-3"
+              className="pvc-button grid place-items-center px-3"
             >
               <SkipForward className="size-5 fill-current" />
             </button>
           </div>
 
           <div className="flex min-w-[10rem] items-center gap-2">
-            <div className="pvfd-knob hidden shrink-0 sm:block" aria-hidden="true" />
+            <div className="pvc-knob hidden shrink-0 sm:block" aria-hidden="true" />
             <button
               type="button"
               onClick={() => onVolumeChange(volume === 0 ? 0.8 : 0)}
               aria-label={volume === 0 ? t('player.unmute') : t('player.mute')}
-              className="pvfd-button grid place-items-center px-2.5"
+              className="pvc-button grid place-items-center px-2.5"
             >
               {volume === 0 ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
             </button>
@@ -317,7 +317,7 @@ export function PioneerFaceplate() {
               value={volume}
               onChange={(event) => onVolumeChange(Number(event.target.value))}
               aria-label={t('player.volume')}
-              className="pvfd-range w-full min-w-[4.5rem] flex-1 cursor-pointer"
+              className="pvc-range w-full min-w-[4.5rem] flex-1 cursor-pointer"
             />
             <span className="w-9 text-right font-mono text-[11px] text-[#1a2030]">
               {Math.round(volume * 100)}

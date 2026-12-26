@@ -15,7 +15,7 @@ Phases 1 (multi-user MVP + admin) and 2 (listening quality) are complete and unc
 | Local history → per-user **Daily Mixes** (3–6 genre/artist buckets), **Discover Weekly** (unplayed/least-played, taste affinity), **Daylist** (time-of-day genres) and **Radio** (similar songs), deterministic per user/date and persisted in `mixes` | ✅ |
 | **FTS5 search** (`search_fts` + `search_items` metadata index) with typo-tolerant fallback and filters `artist:`, `album:`, `title:`, `genre:`, `year:` (exact/range/operators), `format:`, `kind:`, `is:liked`; `search3` fallback while the index is empty; admin reindex endpoint + UI button | ✅ |
 | **Followed artists** (`followed_artists` per user) with follow/unfollow on artist pages and a home section merging local Navidrome albums with **MusicBrainz** release-groups (1 req/s limiter, 15 min disk cache, missing releases flagged `available=false`) | ✅ |
-| **2DIN theme** based on `adainstarks/PioneerVFD` (MIT): `--pvfd-*` tokens, chrome faceplate, 15 tints, LCD/VFD palette, `FULL`/`ECO`, `DIM`, `ATT`, `PULSE`, user preference persistence, Settings appearance panel | ✅ |
+| **2DIN theme**: the original `adainstarks/PioneerVFD` v5.4.0 engine and stylesheet (MIT), driven by the 7MI player: faceplate, 15 tints, LCD/VFD fonts, `FULL`/`ECO`, `DIM`, `ATT`, `PULSE`, OEL clips, lyrics page. Settings follow the account. Loaded only when the theme is active; windows under 760×520 keep the mobile layout in Pioneer colors | ✅ |
 | **Pioneer animations** from `youxufkhan/carozerra` (MIT): TypeScript `.lkd` decoder (`zLKD → gzip → tar → BMP`), 256×64 `OelDisplay` canvas at ~16.7 fps, nearest-neighbor + scanlines, pause on reduced motion/offscreen/ECO, `PULSE` via Web Audio `AnalyserNode`, 5 lightweight clips loaded on demand (active + neighbor) and cached in IndexedDB/service worker, `THIRD-PARTY-NOTICES.md` | ✅ |
 | **Car mode** (`/car`): standalone full-screen faceplate, large touch controls (≥ 48 px), landscape 800×480/1024×600, presets, seek, volume, clock, network/quality indicators, OEL clip cycling | ✅ |
 | **Performance + bundle budget**: lazy-loaded screens, player progress split into a dedicated context (list ticks no longer re-render lists), analyser node in the existing Web Audio graph, lazy/async artwork, `content-visibility` rows, gzip budget script (`pnpm --filter @7mi/web budget`) | ✅ |
@@ -261,7 +261,7 @@ moon run infra:down
 │       ├── src/
 │       │   ├── App.tsx        # config → setup/login/password gate → lazy routes + car shell
 │       │   ├── components/    # Sidebar, Topbar, PlayerBar, LyricsPanel, TrackList, Album/ArtistCard, Modal, Form, Feedback…
-│       │   ├── features/theme/pioneer/  # tokens.css, theme.ts, ThemeProvider, PioneerFaceplate, OelDisplay, lkd.ts, clips.ts, THIRD-PARTY-NOTICES.md
+│       │   ├── features/theme/pioneer/  # vendor/ (PioneerVFD), engine/ (player bridge), shell/ (page structure), car mode (tokens.css, PioneerFaceplate, OelDisplay, lkd.ts, clips.ts), THIRD-PARTY-NOTICES.md
 │       │   ├── lib/
 │       │   │   ├── api.ts         # typed API client
 │       │   │   ├── router.tsx     # lightweight history router
@@ -407,6 +407,7 @@ See [`.env.example`](./.env.example). Key variables:
 ---
 
 - **Bundle budget**: `pnpm --filter @7mi/web build` runs `scripts/check-budget.mjs` after Vite: entry JS gzip ≤ 180 KB, entry CSS gzip ≤ 25 KB, initial JS+CSS gzip ≤ 200 KB, largest async chunk ≤ 60 KB, total JS gzip ≤ 220 KB, ≤ 6 on-demand `.lkd` clips (≤ 100 KB) and no `.lkd` in `dist/assets`. Current build: ~117 KB entry JS gzip, ~13 KB CSS gzip, 5 clips (~50 KB).
+- **Pioneer theme budget**: its engine and stylesheet are counted apart (JS gzip ≤ 100 KB, CSS gzip ≤ 180 KB), must stay out of the initial load, and are cached at runtime instead of precached. Update them with `node apps/web/scripts/sync-pioneervfd.mjs <upstream checkout>`.
 - **Theme assets**: PioneerVFD and carozerra are MIT; notices and font licensing notes are in `apps/web/src/features/theme/pioneer/THIRD-PARTY-NOTICES.md`. Only 5 lightweight `.lkd` clips ship by default; all other clips would need import (custom `.lkd` drag & drop is planned for later).
 
 ## Known limitations (Phase 3)

@@ -1,15 +1,20 @@
 # Third-party notices — 2DIN Pioneer theme
 
-This module reimplements visual ideas and ports a small decoder from two MIT-licensed
-open-source projects. Only the code required for 7MI was adapted; no analytics/ad scripts
-were copied, and the original Spotify-oriented CSS/JS was not imported.
+This module bundles the PioneerVFD theme and ports a small decoder, both from MIT-licensed
+open-source projects. No Spotify code or asset is included.
 
 ## adainstarks/PioneerVFD
 
 - Repository: https://github.com/adainstarks/PioneerVFD
-- Usage: visual reference for the chrome faceplate, `--pvfd-*` tokens, VFD/LCD palette,
-  tint variants (15 tints), `FULL`/`ECO` modes, `PULSE`, `DIM`, `ATT`, `LST`, and OEL display.
-- Reimplemented in React/Tailwind (`tokens.css`, `theme.ts`, `PioneerFaceplate.tsx`, `OelDisplay.tsx`).
+- Version: 5.4.0, commit `5f738353d8a54716cdc87d70e423ffa8e1bedbbd`.
+- Usage: the engine and stylesheet are bundled in `vendor/` (`pioneerVFD.js`, `user.css`,
+  with the upstream `LICENSE`). `apps/web/scripts/sync-pioneervfd.mjs` regenerates them from an
+  upstream checkout and lists every patch applied. `engine/` and `shell/` are 7MI code that
+  gives the theme the player API and page structure it expects.
+- The car mode (`tokens.css`, `PioneerFaceplate.tsx`, `OelDisplay.tsx`) is a separate React
+  reimplementation of the same look.
+- The WebM OEL clips are not bundled. The browser downloads them from the upstream GitHub Pages
+  site and keeps them in IndexedDB. The BAND radio streams from archive.org once started.
 
 ```text
 MIT License
@@ -70,14 +75,12 @@ SOFTWARE.
 
 ## Fonts
 
-The theme uses the fonts already bundled with 7MI through `@fontsource`:
+Bundled through `@fontsource`, all under the SIL Open Font License 1.1: Inter, JetBrains Mono,
+VT323, Share Tech Mono, Iceland, Silkscreen and Barlow Condensed.
 
-- **Inter** — Copyright (c) The Inter Project Authors, SIL Open Font License 1.1.
-- **JetBrains Mono** — Copyright (c) The JetBrains Mono Project Authors, SIL Open Font License 1.1.
-
-The PioneerVFD reference mentions Musieer/Neuropol and Google Fonts imported in its CSS.
-Those font files are **not** copied or bundled here (their own redistribution terms apply);
-the VFD/LCD look is approximated with the OFL-licensed JetBrains Mono.
+The PioneerVFD stylesheet also embeds Musieer, Neuropol, Sega Arcade, DSEG14 and AlphaQ. They
+are kept because the design depends on them. The upstream MIT license does not cover them:
+each has its own terms, to be checked before redistributing 7MI publicly.
 
 ## Trademarks
 

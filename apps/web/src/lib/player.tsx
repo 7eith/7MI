@@ -17,12 +17,16 @@ import {
 } from './preferences';
 import type { PlaybackQuality, ReplayGainMode } from './preferences';
 
+export type RepeatMode = 'off' | 'all' | 'one';
+
 interface PlayerValue {
   queue: Track[];
   currentIndex: number;
   currentTrack: Track | null;
   isPlaying: boolean;
   volume: number;
+  shuffle: boolean;
+  repeat: RepeatMode;
   playTrack: (track: Track, contextQueue?: Track[]) => void;
   playQueue: (tracks: Track[], startIndex?: number) => void;
   addToQueue: (track: Track) => void;
@@ -34,6 +38,10 @@ interface PlayerValue {
   seek: (seconds: number) => void;
   setVolume: (volume: number) => void;
   jumpTo: (index: number) => void;
+  toggleShuffle: () => void;
+  setRepeat: (mode: RepeatMode) => void;
+  /** Copie du signal avant le volume maître, pour un analyseur externe ; null si indisponible. */
+  createAudioTap: () => MediaStream | null;
   /** Nœud d'analyse Web Audio pour les visualiseurs (PULSE), null si indisponible. */
   getAnalyser: () => AnalyserNode | null;
 }
@@ -120,6 +128,15 @@ function applyReplayGainToDeck(
   param.setTargetAtTime(gain, engine.ctx.currentTime, 0.03);
 }
 
+function shuffled<T>(items: T[]): T[] {
+  const result = [...items];
+  for (let index = result.length - 1; index > 0; index -= 1) {
+    const target = Math.floor(Math.random() * (index + 1));
+    [result[index], result[target]] = [result[target], result[index]];
+  }
+  return result;
+}
+
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   return Boolean(
@@ -155,6 +172,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [volume, setVolumeState] = useState(0.8);
+  const [shuffle, setShuffle] = useState(false);
+  const [repeat, setRepeatState] = useState<RepeatMode>('off');
+  // Ordre d'origine de la file, pour le retrouver quand le mode aléatoire est coupé.
+  const orderedQueueRef = useRef<Track[]>([]);
+  const audioTapRef = useRef<MediaStreamAudioDestinationNode | null>(null);
 
   const currentTrack = currentIndex >= 0 ? (queue[currentIndex] ?? null) : null;
 
@@ -166,6 +188,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const currentTimeRef = useRef(currentTime);
   const durationRef = useRef(duration);
   const volumeRef = useRef(volume);
+  const shuffleRef = useRef(shuffle);
+  const repeatRef = useRef(repeat);
   const qualityRef = useRef(quality);
   const scrobbleEnabledRef = useRef(scrobbleEnabled);
   const crossfadeRef = useRef(crossfade);
@@ -194,6 +218,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     volumeRef.current = volume;
   }, [volume]);
+  useEffect(() => {
+    shuffleRef.current = shuffle;
+  }, [shuffle]);
+  useEffect(() => {
+    repeatRef.current = repeat;
+  }, [repeat]);
   useEffect(() => {
     qualityRef.current = quality;
   }, [quality]);
@@ -465,6 +495,21 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         advanceTo(transitionTargetRef.current ?? index + 1);
         return;
       }
+      const queueLength = queueRef.current.length;
+      if (repeatRef.current === 'one' || (repeatRef.current === 'all' && queueLength === 1)) {
+        const active = deckIndex === 0 ? deck0Ref.current : deck1Ref.current;
+        if (!active) return;
+        active.currentTime = 0;
+        setCurrentTime(0);
+        currentTimeRef.current = 0;
+        scrobbledTrackRef.current = null;
+        void active.play().catch(() => setIsPlaying(false));
+        return;
+      }
+      if (repeatRef.current === 'all' && index + 1 >= queueLength) {
+        advanceTo(0);
+        return;
+      }
       if (index + 1 < queueRef.current.length) {
         advanceTo(index + 1);
         return;
@@ -523,7 +568,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       }
 
       // Handoff gapless / crossfade vers la piste préchargée.
-      if (transitioningRef.current) return;
+      if (transitioningRef.current || repeatRef.current === 'one') return;
       const q = queueRef.current;
       const index = currentIndexRef.current;
       if (index + 1 >= q.length) return;
@@ -669,6 +714,21 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       });
   }, [currentTrack, isPlaying]);
 
+  /** Installe une nouvelle file ; en mode aléatoire, la piste choisie passe en tête. */
+  const startQueue = useCallback((tracks: Track[], index: number): Track => {
+    const track = tracks[index];
+    orderedQueueRef.current = [...tracks];
+    if (shuffleRef.current) {
+      const rest = tracks.filter((_, itemIndex) => itemIndex !== index);
+      setQueue([track, ...shuffled(rest)]);
+      setCurrentIndex(0);
+    } else {
+      setQueue([...tracks]);
+      setCurrentIndex(index);
+    }
+    return track;
+  }, []);
+
   const playTrack = useCallback(
     (track: Track, contextQueue?: Track[]) => {
       const nextQueue = contextQueue && contextQueue.length > 0 ? [...contextQueue] : [track];
@@ -705,8 +765,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
       resetDecksForManualStart();
       handoffAdvanceRef.current = null;
-      setQueue(nextQueue);
-      setCurrentIndex(index);
+      startQueue(nextQueue, index);
       setCurrentTime(0);
       currentTimeRef.current = 0;
       setDuration(track.duration ?? 0);
@@ -716,7 +775,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       void engineRef.current?.ctx.resume();
       setIsPlaying(true);
     },
-    [resetDecksForManualStart],
+    [resetDecksForManualStart, startQueue],
   );
 
   const playQueue = useCallback(
@@ -725,8 +784,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       const index = Math.max(0, Math.min(startIndex, tracks.length - 1));
       resetDecksForManualStart();
       handoffAdvanceRef.current = null;
-      setQueue([...tracks]);
-      setCurrentIndex(index);
+      startQueue(tracks, index);
       setCurrentTime(0);
       currentTimeRef.current = 0;
       setDuration(tracks[index].duration ?? 0);
@@ -736,8 +794,38 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       void engineRef.current?.ctx.resume();
       setIsPlaying(true);
     },
-    [resetDecksForManualStart],
+    [resetDecksForManualStart, startQueue],
   );
+
+  const toggleShuffle = useCallback(() => {
+    const enabled = !shuffleRef.current;
+    shuffleRef.current = enabled;
+    setShuffle(enabled);
+    // La piste en cours garde son index : sa parité désigne la platine active.
+    const index = currentIndexRef.current;
+    const played = queueRef.current.slice(0, index + 1);
+    const upcoming = queueRef.current.slice(index + 1);
+    if (enabled) {
+      orderedQueueRef.current = [...queueRef.current];
+      setQueue([...played, ...shuffled(upcoming)]);
+      return;
+    }
+    const rank = new Map(orderedQueueRef.current.map((track, position) => [track, position]));
+    const position = (track: Track) => rank.get(track) ?? Number.MAX_SAFE_INTEGER;
+    const current = queueRef.current[index];
+    const pivot = current ? position(current) : -1;
+    const ordered = [...upcoming].sort((left, right) => position(left) - position(right));
+    setQueue([
+      ...played,
+      ...ordered.filter((track) => position(track) > pivot),
+      ...ordered.filter((track) => position(track) <= pivot),
+    ]);
+  }, []);
+
+  const setRepeat = useCallback((mode: RepeatMode) => {
+    repeatRef.current = mode;
+    setRepeatState(mode);
+  }, []);
 
   const addToQueue = useCallback((track: Track) => {
     setQueue((previous) => {
@@ -823,6 +911,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const index = currentIndexRef.current;
     if (index + 1 < q.length) {
       advanceTo(index + 1);
+      return;
+    }
+    if (repeatRef.current === 'all' && q.length > 1) {
+      advanceTo(0);
       return;
     }
     stopTransition();
@@ -913,6 +1005,17 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     () => engineRef.current?.analyser ?? null,
     [],
   );
+
+  const createAudioTap = useCallback((): MediaStream | null => {
+    const engine = engineRef.current;
+    if (!engine) return null;
+    const output = engine.eq[engine.eq.length - 1];
+    if (audioTapRef.current) output.disconnect(audioTapRef.current);
+    const tap = engine.ctx.createMediaStreamDestination();
+    output.connect(tap);
+    audioTapRef.current = tap;
+    return tap.stream;
+  }, []);
 
   // Media Session API : métadonnées, état, position et actions système.
   useEffect(() => {
@@ -1034,6 +1137,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       currentTrack,
       isPlaying,
       volume,
+      shuffle,
+      repeat,
       playTrack,
       playQueue,
       addToQueue,
@@ -1045,6 +1150,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       seek,
       setVolume,
       jumpTo,
+      toggleShuffle,
+      setRepeat,
+      createAudioTap,
       getAnalyser,
     }),
     [
@@ -1053,6 +1161,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       currentTrack,
       isPlaying,
       volume,
+      shuffle,
+      repeat,
       playTrack,
       playQueue,
       addToQueue,
@@ -1064,6 +1174,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       seek,
       setVolume,
       jumpTo,
+      toggleShuffle,
+      setRepeat,
+      createAudioTap,
       getAnalyser,
     ],
   );

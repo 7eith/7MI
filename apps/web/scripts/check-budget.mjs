@@ -13,6 +13,9 @@ const BUDGETS = {
   initialTotalGzip: 200 * 1024,
   asyncChunkGzip: 60 * 1024,
   totalJsGzip: 220 * 1024,
+  // Moteur et feuille de style PioneerVFD d'origine, chargés seulement par ce thème.
+  pioneerJsGzip: 100 * 1024,
+  pioneerCssGzip: 180 * 1024,
   clipsCount: 6,
   clipsBytes: 100 * 1024,
 };
@@ -44,9 +47,15 @@ const initialCss = entries.filter((entry) => entry.isCss && initialAssets.has(en
 const entryJsGzip = initialJs.reduce((sum, entry) => sum + entry.gzip, 0);
 const entryCssGzip = initialCss.reduce((sum, entry) => sum + entry.gzip, 0);
 const initialTotalGzip = entryJsGzip + entryCssGzip;
-const asyncChunks = entries.filter((entry) => entry.isJs && !initialAssets.has(entry.name));
+const isPioneer = (entry) => /\/(pioneerVFD|PioneerShell)-/.test(entry.name);
+const appEntries = entries.filter((entry) => !isPioneer(entry));
+const pioneerEntries = entries.filter(isPioneer);
+const sumGzip = (list) => list.reduce((sum, entry) => sum + entry.gzip, 0);
+const pioneerJsGzip = sumGzip(pioneerEntries.filter((entry) => entry.isJs));
+const pioneerCssGzip = sumGzip(pioneerEntries.filter((entry) => entry.isCss));
+const asyncChunks = appEntries.filter((entry) => entry.isJs && !initialAssets.has(entry.name));
 const maxAsync = asyncChunks.reduce((max, entry) => Math.max(max, entry.gzip), 0);
-const totalJsGzip = entries.filter((entry) => entry.isJs).reduce((sum, entry) => sum + entry.gzip, 0);
+const totalJsGzip = sumGzip(appEntries.filter((entry) => entry.isJs));
 
 if (entryJsGzip > BUDGETS.entryJsGzip) {
   failures.push(`entry JS gzip ${kb(entryJsGzip)} > ${kb(BUDGETS.entryJsGzip)}`);
@@ -62,6 +71,15 @@ if (maxAsync > BUDGETS.asyncChunkGzip) {
 }
 if (totalJsGzip > BUDGETS.totalJsGzip) {
   failures.push(`total JS gzip ${kb(totalJsGzip)} > ${kb(BUDGETS.totalJsGzip)}`);
+}
+if (pioneerEntries.some((entry) => initialAssets.has(entry.name))) {
+  failures.push('the Pioneer theme must stay out of the initial load');
+}
+if (pioneerJsGzip > BUDGETS.pioneerJsGzip) {
+  failures.push(`Pioneer theme JS gzip ${kb(pioneerJsGzip)} > ${kb(BUDGETS.pioneerJsGzip)}`);
+}
+if (pioneerCssGzip > BUDGETS.pioneerCssGzip) {
+  failures.push(`Pioneer theme CSS gzip ${kb(pioneerCssGzip)} > ${kb(BUDGETS.pioneerCssGzip)}`);
 }
 
 if (entries.some((entry) => entry.name.endsWith('.lkd'))) {
@@ -88,6 +106,8 @@ console.log(`  entry CSS gzip         ${kb(entryCssGzip)} / ${kb(BUDGETS.entryCs
 console.log(`  initial JS+CSS gzip    ${kb(initialTotalGzip)} / ${kb(BUDGETS.initialTotalGzip)}`);
 console.log(`  largest async chunk    ${kb(maxAsync)} / ${kb(BUDGETS.asyncChunkGzip)}`);
 console.log(`  total JS gzip          ${kb(totalJsGzip)} / ${kb(BUDGETS.totalJsGzip)}`);
+console.log(`  Pioneer theme JS gzip  ${kb(pioneerJsGzip)} / ${kb(BUDGETS.pioneerJsGzip)} (on demand)`);
+console.log(`  Pioneer theme CSS gzip ${kb(pioneerCssGzip)} / ${kb(BUDGETS.pioneerCssGzip)} (on demand)`);
 console.log(`  on-demand OEL clips    ${clips.length} file(s), ${kb(clipsBytes)}`);
 console.log(`  initial assets         ${[...initialAssets].join(', ') || '(none)'}`);
 

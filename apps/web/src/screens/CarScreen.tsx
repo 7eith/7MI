@@ -9,12 +9,12 @@ export function CarScreen() {
   const { navigate } = useRouter();
 
   return (
-    <div className="pvfd-root flex min-h-dvh w-full flex-col items-center justify-center gap-3 bg-[#04070b] p-2 text-[var(--pvfd-text-main)] sm:p-4">
+    <div className="pvc-root flex min-h-dvh w-full flex-col items-center justify-center gap-3 bg-[#04070b] p-2 text-[var(--pvc-text-main)] sm:p-4">
       <div className="flex w-full max-w-[1080px] items-center justify-between px-1">
         <button
           type="button"
           onClick={() => navigate('/')}
-          className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[#2a323d] bg-[#0c121a] px-3 text-xs font-semibold tracking-wide text-[#c8d7e2] transition-colors hover:border-[var(--pvfd-tint)] hover:text-[var(--pvfd-tint)]"
+          className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[#2a323d] bg-[#0c121a] px-3 text-xs font-semibold tracking-wide text-[#c8d7e2] transition-colors hover:border-[var(--pvc-tint)] hover:text-[var(--pvc-tint)]"
         >
           <ArrowLeft className="size-4" />
           {t('car.exit')}
