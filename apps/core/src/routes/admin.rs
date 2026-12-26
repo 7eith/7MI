@@ -22,7 +22,7 @@ use crate::{
         generate_temporary_password, hash_password_async, new_id, now_unix, validate_password,
     },
     error::ApiError,
-    integrations::subsonic_client,
+    integrations::{lidarr::lidarr_client, subsonic_client},
     search,
     state::AppState,
 };
@@ -730,6 +730,7 @@ struct SystemConfigView {
     lidarr_api_key_configured: bool,
     musicbrainz_url: String,
     musicbrainz_user_agent: String,
+    coverart_url: String,
     lrclib_url: String,
 }
 
@@ -776,6 +777,33 @@ pub async fn system(
         }
     };
 
+    let lidarr = match lidarr_client(&state) {
+        None => IntegrationCheck {
+            status: "not_configured",
+            configured: false,
+            detail: None,
+        },
+        Some(client) => {
+            match tokio::time::timeout(Duration::from_secs(5), client.version()).await {
+                Ok(Ok(version)) => IntegrationCheck {
+                    status: "ok",
+                    configured: true,
+                    detail: Some(format!("version {version}")),
+                },
+                Ok(Err(error)) => IntegrationCheck {
+                    status: "error",
+                    configured: true,
+                    detail: Some(error.to_string()),
+                },
+                Err(_) => IntegrationCheck {
+                    status: "error",
+                    configured: true,
+                    detail: Some("timeout".to_string()),
+                },
+            }
+        }
+    };
+
     let users_count = user_count(&state.db).await?;
     let active_admins: i64 =
         sqlx::query_scalar("SELECT COUNT(*) FROM users WHERE role = 'admin' AND is_active = 1")
@@ -797,15 +825,11 @@ pub async fn system(
         "version": env!("CARGO_PKG_VERSION"),
         "uptime_seconds": state.started_at.elapsed().as_secs(),
         "timestamp": now_unix(),
-        "phase": 3,
+        "phase": 4,
         "checks": {
             "database": if db_ok { "ok" } else { "error" },
             "navidrome": navidrome,
-            "lidarr": {
-                "status": if config.lidarr_url.is_some() { "configured" } else { "not_configured" },
-                "configured": config.lidarr_url.is_some(),
-                "detail": Value::Null,
-            },
+            "lidarr": lidarr,
         },
         "auth": {
             "setup_required": users_count == 0,
@@ -839,6 +863,7 @@ pub async fn system(
             lidarr_api_key_configured: config.lidarr_api_key.is_some(),
             musicbrainz_url: config.musicbrainz_url.clone(),
             musicbrainz_user_agent: config.musicbrainz_user_agent.clone(),
+            coverart_url: config.coverart_url.clone(),
             lrclib_url: config.lrclib_url.clone(),
         },
     })))
@@ -850,7 +875,7 @@ pub async fn clear_cache(
     headers: HeaderMap,
 ) -> Result<Json<Value>, ApiError> {
     let (mut files, mut bytes) = (0u64, 0u64);
-    for subdir in ["artwork", "lyrics"] {
+    for subdir in ["artwork", "lyrics", "coverart"] {
         let (dir_files, dir_bytes) = clear_dir_files(&state.config.cache_dir.join(subdir));
         files += dir_files;
         bytes += dir_bytes;

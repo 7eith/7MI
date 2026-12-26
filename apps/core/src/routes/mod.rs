@@ -8,6 +8,7 @@ pub mod mixes;
 pub mod music;
 pub mod playlists;
 pub mod preferences;
+pub mod requests;
 pub mod setup;
 
 use axum::{extract::rejection::JsonRejection, http::StatusCode};

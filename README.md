@@ -6,9 +6,19 @@ Personal music client (**Navidrome / OpenSubsonic**) — **React PWA + Tauri 2 +
 
 ---
 
-## Status: Phase 3 complete ✅ — Spotify-like + 2DIN Pioneer theme
+## Status: Phase 4 complete ✅ — Music requests
 
-Phases 1 (multi-user MVP + admin) and 2 (listening quality) are complete and unchanged; Phase 3 adds the features below.
+Phases 1 (multi-user MVP + admin), 2 (listening quality) and 3 (Spotify-like + 2DIN Pioneer theme) are complete; Phase 4 adds music requests.
+
+| Phase 4 item | Status |
+|---|---|
+| **Remote search**: the search page also lists MusicBrainz albums, EPs and singles missing from the library, with covers proxied by the Core | ✅ |
+| **Listen / Request** on search results and followed-artist releases, in both themes, with live status and download progress on `/requests` | ✅ |
+| **Lidarr bridge**: a background worker adds the artist and album, starts the search, follows the queue, triggers the Navidrome scan and marks the album available once the library returns it | ✅ |
+| **Rules, set in Administration → Requests**: optional admin approval, admin-only mode, quota counted on requests in progress, per 24 h or per 7 days (the number is set per account). One job per album, shared by everyone who asked for it | ✅ |
+| **Admin queue**: approve, decline, retry, cancel, error details, Lidarr connection test, quality/metadata profile and music folder | ✅ |
+
+Phase 4 was tested against a simulated Lidarr built from its public API and source code, not yet against a real server.
 
 | Phase 3 item | Status |
 |---|---|
@@ -19,9 +29,9 @@ Phases 1 (multi-user MVP + admin) and 2 (listening quality) are complete and unc
 | **Pioneer animations** from `youxufkhan/carozerra` (MIT): TypeScript `.lkd` decoder (`zLKD → gzip → tar → BMP`), 256×64 `OelDisplay` canvas at ~16.7 fps, nearest-neighbor + scanlines, pause on reduced motion/offscreen/ECO, `PULSE` via Web Audio `AnalyserNode`, 5 lightweight clips loaded on demand (active + neighbor) and cached in IndexedDB/service worker, `THIRD-PARTY-NOTICES.md` | ✅ |
 | **Car mode** (`/car`): standalone full-screen faceplate, large touch controls (≥ 48 px), landscape 800×480/1024×600, presets, seek, volume, clock, network/quality indicators, OEL clip cycling | ✅ |
 | **Performance + bundle budget**: lazy-loaded screens, player progress split into a dedicated context (list ticks no longer re-render lists), analyser node in the existing Web Audio graph, lazy/async artwork, `content-visibility` rows, gzip budget script (`pnpm --filter @7mi/web budget`) | ✅ |
-| Core tests: **41 passing** (unit FTS parser/edits/mixes/decoder contracts + integration FTS filters/isolation, mixes cache/isolation, follows/MusicBrainz cache, Phase 1–2 suites) | ✅ |
+| Core tests: **66 passing** (unit tests + integration suites for Phases 1 to 4) | ✅ |
 
-Next step: **Phase 4** — Music requests (Lidarr + MusicBrainz bridge, unified local/remote search, Listen/Request, quotas, admin request queue).
+Next step: **Phase 5** — Comfort and full offline.
 
 ---
 
@@ -187,7 +197,8 @@ moon run infra:down
 
 - **Auth & onboarding** — first-admin setup, login, forced password change, logout with full local state purge (player, TanStack Query cache, Cache Storage).
 - **Home** — greeting, daily mixes / Discover Weekly / daylist / radio cards, followed-artist releases (local + MusicBrainz), recently played tracks, recently added albums, frequently played albums, favorites shortcut.
-- **Search** — debounced local search: FTS5 index with typo tolerance and filters (`artist:`, `album:`, `year:`, `format:flac`, `kind:`, `is:liked`), quick filter chips, grouped artists / albums / tracks; falls back to `search3` while the index is empty. Admin can reindex from System (remote Lidarr search is Phase 4).
+- **Search** — debounced local search: FTS5 index with typo tolerance and filters (`artist:`, `album:`, `year:`, `format:flac`, `kind:`, `is:liked`), quick filter chips, grouped artists / albums / tracks; falls back to `search3` while the index is empty. Admin can reindex from System. Albums missing from the library are listed below the local results and can be requested.
+- **Requests** — `/requests`: albums you asked for, status, download progress, quota, cancel and retry.
 - **Library** — Albums (sort + pagination), Artists (client-side filter), Genres.
 - **Album / Artist pages** — artwork, metadata, favorite + 0–5 rating, follow/unfollow artist, play album / shuffle, track list with per-track actions.
 - **Car mode** — standalone `/car` 2DIN faceplate: chrome panel, OEL clip display, tinted LCD metadata, presets, seek, volume, ATT/DIM/LST/PULSE/OEL/FULL-ECO controls, clock/network/quality indicators.
@@ -229,7 +240,8 @@ moon run infra:down
 │   │   ├── migrations/
 │   │   │   ├── 0001_init.sql
 │   │   │   ├── 0002_phase1.sql
-│   │   │   └── 0003_phase3.sql
+│   │   │   ├── 0003_phase3.sql
+│   │   │   └── 0004_phase4.sql
 │   │   ├── src/
 │   │   │   ├── main.rs        # bootstrap, Navidrome service account, graceful shutdown
 │   │   │   ├── lib.rs         # build_app, CSP/CSRF/CORS, static SPA
@@ -240,19 +252,22 @@ moon run infra:down
 │   │   │   ├── audit.rs       # audit_log writer
 │   │   │   ├── search.rs      # FTS5 index, query parser/filters, fuzzy fallback, reindex
 │   │   │   ├── mixes.rs       # daily mixes, discover weekly, daylist, radio
+│   │   │   ├── requests.rs    # request settings, quotas, Lidarr sync worker
 │   │   │   ├── lyrics.rs      # OpenSubsonic + LRCLIB lyrics + cache
 │   │   │   ├── db.rs / error.rs / state.rs
 │   │   │   ├── integrations/
 │   │   │   │   ├── mod.rs
 │   │   │   │   ├── navidrome.rs   # OpenSubsonic client + normalized models + bootstrap
-│   │   │   │   └── musicbrainz.rs # release-group lookup, 1 req/s, 15 min cache
-│   │   │   └── routes/        # auth, setup, music, mixes, follows, favorites, playlists, preferences, admin, health, config
+│   │   │   │   ├── musicbrainz.rs # release-group lookup/search, 1 req/s, 15 min cache
+│   │   │   │   └── lidarr.rs      # Lidarr API client
+│   │   │   └── routes/        # auth, setup, music, mixes, follows, requests, favorites, playlists, preferences, admin, health, config
 │   │   └── tests/
 │   │       ├── api.rs         # health, config, CORS, headers, 404
 │   │       ├── auth.rs        # setup, login, Bearer/Tauri, password change, admin CRUD
 │   │       ├── isolation.rs   # per-user isolation + login rate limiting
 │   │       ├── navidrome.rs   # mock Navidrome: proxy, cache, stream Range, service account
 │   │       ├── phase3.rs      # FTS filters/fuzzy/isolation, mixes cache/isolation, follows/MusicBrainz
+│   │       ├── phase4.rs      # requests end to end with mock MusicBrainz/Lidarr/Navidrome
 │   │       └── common/mod.rs
 │   └── web/                   # React/Vite PWA
 │       ├── moon.yml
@@ -295,7 +310,7 @@ All JSON uses `snake_case`. Errors use `{ "error": { "code": "...", "message": "
 | Method | Path | Description |
 |---|---|---|
 | GET | `/api/health` | DB check + Navidrome ping + Lidarr configured status, uptime, version |
-| GET | `/api/config` | Public config: version, `phase: 3`, `setup_required`, `registration_enabled`, capability flags (lyrics, gapless, equalizer, media_session, offline_cache, tauri_embedded_spa, mixes, fts_search, followed_artists, pioneer_theme) |
+| GET | `/api/config` | Public config: version, `phase: 4`, `setup_required`, `registration_enabled`, capability flags (lyrics, gapless, equalizer, media_session, offline_cache, tauri_embedded_spa, mixes, fts_search, followed_artists, pioneer_theme, music_requests) |
 | POST | `/api/setup` | Create first admin `{setup_token, username, password, display_name?}` (only when `users` is empty) |
 | POST | `/api/auth/login` | `{username, password}` → `{user, expires_at, token?}` (`token` only for allowed Tauri origins) + `Set-Cookie: sid=…` for PWA |
 | POST | `/api/auth/logout` | Revoke current session and clear cookie |
@@ -312,7 +327,7 @@ All JSON uses `snake_case`. Errors use `{ "error": { "code": "...", "message": "
 | GET | `/api/artists` | `{artists}` |
 | GET | `/api/artists/{id}` | `{artist, albums}` |
 | GET | `/api/songs/{id}` | `{song}` |
-| GET | `/api/search?q=` | FTS5 local search when indexed (`source: fts5`), filters + typo fallback; falls back to Navidrome `search3` while empty. Returns `{query, source?, local: [{id, kind, title, artist, album?, genre?, format?, duration?, year, artwork_url, available, request_state, action}], remote: []}` |
+| GET | `/api/search?q=` | FTS5 local search when indexed (`source: fts5`), filters + typo fallback; falls back to Navidrome `search3` while empty. Returns `{query, source?, local: [{id, kind, title, artist, album?, genre?, format?, duration?, year, artwork_url, available, request_state, action}], remote: []}`. Remote albums have their own route: `/api/requests/search` |
 | GET | `/api/genres` | `{genres}` |
 | GET | `/api/stream/{id}?format=&maxBitRate=` | Audio stream proxy, forwards `Range` and returns 200/206/416 + range headers, `Cache-Control: private, no-store` |
 | GET | `/api/cover/{id}?size=` | Cached artwork (`32..1200`), `ETag` + `304`, `Cache-Control: public, max-age=31536000, immutable` |
@@ -325,7 +340,20 @@ All JSON uses `snake_case`. Errors use `{ "error": { "code": "...", "message": "
 | GET | `/api/follows` | Followed artists for the current user |
 | POST | `/api/follows` | Follow/unfollow `{artist_id, artist_name?, mbid?, following?}` |
 | DELETE | `/api/follows/{artist_id}` | Unfollow an artist |
-| GET | `/api/follows/releases?limit=&refresh=` | `{followed_count, releases, warnings}` merging local albums (`available=true`) and MusicBrainz release-groups (`available=false`, cached 15 min) |
+| GET | `/api/follows/releases?limit=&refresh=` | `{followed_count, releases, warnings}` merging local albums (`available=true`) and MusicBrainz release-groups (`available=false`, `request_state`, cached 15 min) |
+
+### Music requests
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/api/requests/search?q=` | `{query, albums, access}` from MusicBrainz (20 searches/min per user). `access` says whether the user can request, needs approval, and their quota |
+| GET | `/api/requests` | Own requests `{requests, access}` |
+| POST | `/api/requests` | Request an album `{mbid}` (MusicBrainz release-group). An album already requested by someone else reuses the same job |
+| GET / DELETE | `/api/requests/{id}` | Status / cancel (409 `already_downloading` once the download has started) |
+| POST | `/api/requests/{id}/retry` | Retry a failed request |
+| GET | `/api/requests/cover/{mbid}` | Cover Art Archive proxy with disk cache |
+
+States: `pending_approval`, `requested`, `processing`, `available`, `failed`, `rejected`, `cancelled`.
 
 ### User data (isolated by `user_id` from session)
 
@@ -350,8 +378,12 @@ All JSON uses `snake_case`. Errors use `{ "error": { "code": "...", "message": "
 | POST | `/api/admin/users/{id}/revoke-sessions` | Revoke all sessions for a user |
 | GET | `/api/admin/sessions?user_id=` | List active sessions |
 | DELETE | `/api/admin/sessions/{id}` | Revoke a session |
+| GET | `/api/admin/requests?state=` | All requests with requesters and error details, plus counts per state |
+| POST | `/api/admin/requests/{id}/{action}` | `approve`, `reject`, `retry` or `cancel` (audited) |
+| GET / PUT | `/api/admin/requests/settings` | Approval, admin-only, quota period, Lidarr profiles and music folder |
+| GET | `/api/admin/requests/lidarr` | Connection test: version, profiles, folders, queue size |
 | GET | `/api/admin/system` | Health checks, stats, cache size, read-only masked config |
-| POST | `/api/admin/cache/clear` | Clear artwork + lyrics cache |
+| POST | `/api/admin/cache/clear` | Clear artwork, remote covers and lyrics cache |
 | POST | `/api/admin/scan` | Trigger Navidrome library scan |
 | POST | `/api/admin/search/reindex` | Rebuild the local FTS5 index (artists, albums, tracks) from Navidrome; audit `search.reindex` |
 | GET | `/api/admin/search/status` | Index statistics (`items`, `artists`, `albums`, `tracks`, `indexed`, `updated_at`) |
@@ -377,15 +409,16 @@ See [`.env.example`](./.env.example). Key variables:
 | `APP_CACHE_DIR` | `cache` | Artwork + lyrics cache directory |
 | `APP_SETUP_TOKEN` | — | One-time secret for `POST /api/setup`; can be removed after first admin |
 | `APP_REGISTRATION_ENABLED` | `false` | No public signup route in Phase 1 (informational in `/api/config`) |
-| `APP_REQUESTS_ADMIN_ONLY` | `false` | Reserved for Phase 4 request permissions |
+| `APP_REQUESTS_ADMIN_ONLY` | `false` | `true` restricts music requests to admins and locks that setting in the UI |
 | `APP_SESSION_TTL_DAYS` | `30` | Session lifetime in days |
 | `NAVIDROME_URL` | — | Internal Navidrome URL |
 | `NAVIDROME_SERVICE_USERNAME` | `7mi-service` | Dedicated Navidrome account |
 | `NAVIDROME_SERVICE_PASSWORD` | — | Initial service-account password (encrypted token stored at boot; may be removed afterwards) |
 | `NAVIDROME_CLIENT_NAME` | `7mi` | OpenSubsonic `c` parameter |
-| `LIDARR_URL` / `LIDARR_API_KEY` | — | Phase 4 placeholders (never returned in plaintext) |
-| `MUSICBRAINZ_URL` | `https://musicbrainz.org` | MusicBrainz API base (followed-artist releases) |
+| `LIDARR_URL` / `LIDARR_API_KEY` | — | Lidarr connection; music requests stay off until both are set. Restart the Core after changing them. The key is never returned |
+| `MUSICBRAINZ_URL` | `https://musicbrainz.org` | MusicBrainz API base (followed-artist releases, album search) |
 | `MUSICBRAINZ_USER_AGENT` | `7MI/0.1 (contact@example.com)` | Required MusicBrainz User-Agent |
+| `COVERART_URL` | `https://coverartarchive.org` | Covers of albums missing from the library |
 | `LRCLIB_URL` | `https://lrclib.net` | Lyrics fallback URL |
 | `WEB_DIST_DIR` | — | When set, Core serves the SPA (`index.html` fallback) |
 | `RUST_LOG` | `info,tower_http=debug` | Log filter |
@@ -410,10 +443,11 @@ See [`.env.example`](./.env.example). Key variables:
 - **Pioneer theme budget**: its engine and stylesheet are counted apart (JS gzip ≤ 100 KB, CSS gzip ≤ 180 KB), must stay out of the initial load, and are cached at runtime instead of precached. Update them with `node apps/web/scripts/sync-pioneervfd.mjs <upstream checkout>`.
 - **Theme assets**: PioneerVFD and carozerra are MIT; notices and font licensing notes are in `apps/web/src/features/theme/pioneer/THIRD-PARTY-NOTICES.md`. Only 5 lightweight `.lkd` clips ship by default; all other clips would need import (custom `.lkd` drag & drop is planned for later).
 
-## Known limitations (Phase 3)
+## Known limitations
 
 - No public signup (`APP_REGISTRATION_ENABLED` is exposed but there is no registration route yet).
-- Remote search / Lidarr requests are Phase 4 (`/api/search` returns `remote: []`). Followed-artist remote releases come from MusicBrainz only and are shown as not available until imported.
+- Music requests cover albums, EPs and singles, not whole artists or single tracks. Lidarr and Navidrome must share the same music folder, and the Navidrome service account must be an admin for the scan after import; otherwise the album appears at Navidrome's next own scan.
+- MusicBrainz often answers "busy". The Core tries up to 6 times, one second apart, so a remote search can take a few seconds.
 - The FTS5 index is built on demand from the admin System tab (`POST /api/admin/search/reindex`); until then `/api/search` keeps using Navidrome `search3`. Re-run reindex after significant library scans.
 - Mixes need either the FTS5 index or a reachable Navidrome service account (they fall back to `getRandomSongs`); an empty library returns no mixes. Mixes are cached per user/date/week, so `POST /api/mixes/refresh` or the next day/week picks up new history.
 - The Tauri scaffold (`apps/desktop`) is provided but was not compiled in the original WSL environment (no WebKitGTK / Tauri toolchain). Native MPRIS/global shortcuts/tray and full offline library downloads are Phase 5.

@@ -59,6 +59,9 @@ const AlbumScreen = lazy(() =>
 const ArtistScreen = lazy(() =>
   import('./screens/ArtistScreen').then((module) => ({ default: module.ArtistScreen })),
 );
+const RequestsScreen = lazy(() =>
+  import('./screens/RequestsScreen').then((module) => ({ default: module.RequestsScreen })),
+);
 const LyricsScreen = lazy(() =>
   import('./screens/LyricsScreen').then((module) => ({ default: module.LyricsScreen })),
 );
@@ -142,6 +145,7 @@ function RouteContent({ pathname }: { pathname: string }) {
   if (clean === '/favorites') return <FavoritesScreen />;
   if (clean === '/playlists') return <PlaylistsScreen />;
   if (clean === '/queue') return <QueueScreen />;
+  if (clean === '/requests') return <RequestsScreen />;
   if (clean === '/account') return <AccountScreen />;
   if (clean === '/settings') return <SettingsScreen />;
   if (clean === '/admin') return <AdminScreen />;

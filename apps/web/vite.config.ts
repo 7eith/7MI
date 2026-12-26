@@ -60,7 +60,7 @@ export default defineConfig({
             },
           },
           {
-            urlPattern: /\/api\/cover\//,
+            urlPattern: /\/api\/(requests\/)?cover\//,
             handler: 'CacheFirst',
             options: {
               cacheName: '7mi-artwork',

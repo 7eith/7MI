@@ -7,6 +7,7 @@ import { ArtistCard } from '../components/ArtistCard';
 import { EmptyBlock, ErrorBlock, LoadingBlock } from '../components/Feedback';
 import { secondaryButtonClass } from '../components/Form';
 import { TrackList } from '../components/TrackList';
+import { RequestControl } from '../components/RequestControl';
 import { useTheme } from '../features/theme/pioneer/ThemeProvider';
 import { PioneerHome } from '../features/theme/pioneer/shell/PioneerHome';
 import { api, mediaUrl } from '../lib/api';
@@ -91,11 +92,19 @@ function FollowedReleaseCard({ release }: { release: FollowedRelease }) {
   const content = (
     <>
       <span className="grid size-11 shrink-0 place-items-center overflow-hidden rounded-xl border border-border bg-surface-2 text-faint">
+        <Radio className="size-4 [grid-area:1/1]" />
         {release.artwork_url ? (
-          <img src={mediaUrl(release.artwork_url)} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
-        ) : (
-          <Radio className="size-4" />
-        )}
+          <img
+            src={mediaUrl(release.artwork_url)}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            onError={(event) => {
+              event.currentTarget.hidden = true;
+            }}
+            className="z-10 size-full object-cover [grid-area:1/1]"
+          />
+        ) : null}
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-medium text-text">{release.title}</span>
@@ -105,15 +114,24 @@ function FollowedReleaseCard({ release }: { release: FollowedRelease }) {
           {release.release_type ? ` · ${release.release_type}` : ''}
         </span>
       </span>
-      <span
-        className={`shrink-0 rounded-full border px-2 py-0.5 font-mono text-[9px] uppercase tracking-wider ${
-          release.available
-            ? 'border-success/30 bg-success/10 text-success'
-            : 'border-border bg-surface-2 text-faint'
-        }`}
-      >
-        {release.available ? t('home.releaseAvailable') : t('home.releaseMissing')}
-      </span>
+      {release.available || !release.mbid ? (
+        <span
+          className={`shrink-0 rounded-full border px-2 py-0.5 font-mono text-[9px] uppercase tracking-wider ${
+            release.available
+              ? 'border-success/30 bg-success/10 text-success'
+              : 'border-border bg-surface-2 text-faint'
+          }`}
+        >
+          {release.available ? t('home.releaseAvailable') : t('home.releaseMissing')}
+        </span>
+      ) : (
+        <RequestControl
+          mbid={release.mbid}
+          title={release.title}
+          albumId={null}
+          state={release.request_state ?? null}
+        />
+      )}
     </>
   );
   if (release.available && release.album_id) {

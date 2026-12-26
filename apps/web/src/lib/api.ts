@@ -43,6 +43,7 @@ export interface PublicConfig {
     fts_search?: boolean;
     followed_artists?: boolean;
     pioneer_theme?: boolean;
+    music_requests?: boolean;
   };
 }
 
@@ -210,6 +211,7 @@ export interface FollowedRelease {
   source: 'library' | 'musicbrainz' | string;
   available: boolean;
   release_type: string | null;
+  request_state?: RequestState | null;
 }
 
 export interface FollowReleasesResponse {
@@ -299,6 +301,83 @@ export interface AuditEntry {
   ip: string | null;
   created_at: number;
 }
+
+export type RequestState =
+  | 'pending_approval'
+  | 'requested'
+  | 'processing'
+  | 'available'
+  | 'failed'
+  | 'rejected'
+  | 'cancelled';
+
+export type QuotaPeriod = 'active' | 'day' | 'week';
+
+export interface RequestAccess {
+  lidarr_configured: boolean;
+  can_request: boolean;
+  requires_approval: boolean;
+  quota: { limit: number | null; used: number; period: QuotaPeriod };
+  pending_approvals?: number;
+}
+
+export interface RemoteAlbum {
+  mbid: string;
+  title: string;
+  artist: string;
+  year: number | null;
+  release_type: string | null;
+  secondary_types: string[];
+  artwork_url: string;
+  available: boolean;
+  album_id: string | null;
+  request_state: RequestState | null;
+}
+
+export interface MusicRequest {
+  id: string;
+  mbid: string;
+  title: string;
+  artist: string | null;
+  year: number | null;
+  release_type: string | null;
+  artwork_url: string;
+  state: RequestState;
+  progress: number | null;
+  error_code: string | null;
+  album_id: string | null;
+  created_at: number;
+  updated_at: number;
+  error_detail?: string;
+  requested_by?: string[];
+}
+
+export interface RequestSettings {
+  admin_only: boolean;
+  require_approval: boolean;
+  quota_period: QuotaPeriod;
+  quality_profile_id: number | null;
+  metadata_profile_id: number | null;
+  root_folder: string | null;
+}
+
+export interface RequestSettingsResponse {
+  settings: RequestSettings;
+  admin_only_forced: boolean;
+}
+
+export interface LidarrStatus {
+  configured: boolean;
+  ok: boolean;
+  error?: string;
+  version?: string;
+  queue_count?: number;
+  quality_profiles?: Array<{ id: number; name: string }>;
+  metadata_profiles?: Array<{ id: number; name: string }>;
+  root_folders?: Array<{ path: string; accessible: boolean; free_space: number | null }>;
+}
+
+export type AdminRequestAction = 'approve' | 'reject' | 'retry' | 'cancel';
 
 export interface SystemInfo {
   status: string;
@@ -538,6 +617,35 @@ export const api = {
   song: (id: string) =>
     request<{ song: Track }>(`/api/songs/${encodeURIComponent(id)}`),
   search: (q: string) => request<SearchResponse>(`/api/search${qs({ q })}`),
+  searchRemote: (q: string) =>
+    request<{ query: string; albums: RemoteAlbum[]; access: RequestAccess }>(
+      `/api/requests/search${qs({ q })}`,
+    ),
+  requests: () => request<{ requests: MusicRequest[]; access: RequestAccess }>('/api/requests'),
+  createRequest: (mbid: string) =>
+    request<{ request: MusicRequest; access: RequestAccess }>('/api/requests', {
+      method: 'POST',
+      body: { mbid },
+    }),
+  cancelRequest: (id: string) =>
+    request<{ ok: boolean }>(`/api/requests/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  retryRequest: (id: string) =>
+    request<{ ok: boolean }>(`/api/requests/${encodeURIComponent(id)}/retry`, { method: 'POST' }),
+  adminRequests: (state = '') =>
+    request<{ requests: MusicRequest[]; counts: Partial<Record<RequestState, number>> }>(
+      `/api/admin/requests${qs({ state })}`,
+    ),
+  adminRequestAction: (id: string, action: AdminRequestAction) =>
+    request<{ ok: boolean }>(`/api/admin/requests/${encodeURIComponent(id)}/${action}`, {
+      method: 'POST',
+    }),
+  requestSettings: () => request<RequestSettingsResponse>('/api/admin/requests/settings'),
+  putRequestSettings: (settings: RequestSettings) =>
+    request<RequestSettingsResponse>('/api/admin/requests/settings', {
+      method: 'PUT',
+      body: settings,
+    }),
+  lidarrStatus: () => request<LidarrStatus>('/api/admin/requests/lidarr'),
   genres: () => request<{ genres: Genre[] }>('/api/genres'),
   scrobble: (payload: {
     track_id: string;

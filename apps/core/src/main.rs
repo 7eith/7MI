@@ -1,4 +1,6 @@
-use sevenmi_core::{build_app, config::Config, db, integrations::navidrome, state::AppState};
+use sevenmi_core::{
+    build_app, config::Config, db, integrations::navidrome, requests, state::AppState,
+};
 use tokio::net::TcpListener;
 use tracing_subscriber::{EnvFilter, fmt, layer::SubscriberExt, util::SubscriberInitExt};
 
@@ -18,10 +20,12 @@ async fn main() -> anyhow::Result<()> {
         tracing::warn!(%error, "initialisation du compte de service Navidrome impossible");
     }
 
+    tokio::spawn(requests::run_worker(state.clone()));
+
     let app = build_app(state);
 
     let listener = TcpListener::bind(addr).await?;
-    tracing::info!(%addr, %env, "7MI Core écoute (Phase 3)");
+    tracing::info!(%addr, %env, "7MI Core écoute (Phase 4)");
 
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal())

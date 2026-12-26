@@ -204,8 +204,8 @@ const messages = {
   // Auth screens
   'auth.tagline': { en: 'Personal music', fr: 'Musique personnelle' },
   'auth.phaseOne': {
-    en: 'PHASE 3 · SPOTIFY-LIKE + 2DIN',
-    fr: 'PHASE 3 · SPOTIFY-LIKE + 2DIN',
+    en: 'PHASE 4 · SPOTIFY-LIKE + 2DIN',
+    fr: 'PHASE 4 · SPOTIFY-LIKE + 2DIN',
   },
   'auth.statusInstall': { en: 'INSTALL', fr: 'INSTALL' },
   'auth.statusLocked': { en: 'LOCKED', fr: 'LOCKED' },
@@ -401,8 +401,8 @@ const messages = {
   'search.eyebrow': { en: 'Search', fr: 'Recherche' },
   'search.title': { en: 'Find a sound', fr: 'Trouver un son' },
   'search.subtitle': {
-    en: 'FTS5 search with typo tolerance and filters: artist:, album:, year:, format:flac, kind:, is:liked. Remote albums (MusicBrainz / Lidarr) are coming in Phase 4.',
-    fr: 'Recherche FTS5 tolérante aux fautes avec filtres : artist:, album:, year:, format:flac, kind:, is:liked. Les albums distants (MusicBrainz / Lidarr) arriveront en Phase 4.',
+    en: 'FTS5 search with typo tolerance and filters: artist:, album:, year:, format:flac, kind:, is:liked. Missing albums can be requested.',
+    fr: 'Recherche FTS5 tolérante aux fautes avec filtres : artist:, album:, year:, format:flac, kind:, is:liked. Les albums absents peuvent être demandés.',
   },
   'search.filtersHint': { en: 'Filters', fr: 'Filtres' },
   'search.filtersSyntax': {
@@ -425,8 +425,8 @@ const messages = {
     fr: 'Aucun résultat dans la bibliothèque',
   },
   'search.noResultsDescription': {
-    en: 'Check the spelling or try another title. Remote MusicBrainz / Lidarr search will be available in Phase 4.',
-    fr: 'Vérifiez l’orthographe ou essayez un autre titre. La recherche distante MusicBrainz / Lidarr sera disponible en Phase 4.',
+    en: 'Check the spelling or try another title. Albums missing from the library are listed below.',
+    fr: 'Vérifiez l’orthographe ou essayez un autre titre. Les albums absents de la bibliothèque sont listés plus bas.',
   },
   'search.categoryEmptyTitle': {
     en: 'No results in this category',
@@ -436,18 +436,15 @@ const messages = {
     en: 'Try the “All” tab or adjust your search.',
     fr: 'Essayez l’onglet « Tout » ou modifiez votre recherche.',
   },
-  'search.remoteTitle': { en: 'Remote search — Phase 4', fr: 'Recherche distante — Phase 4' },
-  'search.remoteFound.one': {
-    en: '{count} remote album found.',
-    fr: '{count} album distant trouvé.',
+  'search.remoteTitle': { en: 'Not in your library', fr: 'Pas dans votre bibliothèque' },
+  'search.remoteSubtitle': {
+    en: 'Albums found on MusicBrainz.',
+    fr: 'Albums trouvés sur MusicBrainz.',
   },
-  'search.remoteFound.other': {
-    en: '{count} remote albums found.',
-    fr: '{count} albums distants trouvés.',
-  },
-  'search.remoteNotConnected': {
-    en: 'MusicBrainz and Lidarr are not connected yet: search only covers your local library. Listen / Request buttons will arrive with album requests.',
-    fr: 'MusicBrainz et Lidarr ne sont pas encore branchés : la recherche couvre uniquement votre bibliothèque locale. Les boutons Listen / Request arriveront avec les demandes d’albums.',
+  'search.remoteLoading': { en: 'Searching MusicBrainz…', fr: 'Recherche sur MusicBrainz…' },
+  'search.remoteEmpty': {
+    en: 'No other album found on MusicBrainz.',
+    fr: 'Aucun autre album trouvé sur MusicBrainz.',
   },
 
   // Library
@@ -795,6 +792,180 @@ const messages = {
   },
 
   // Admin
+  'nav.requests': { en: 'Requests', fr: 'Demandes' },
+  'requests.eyebrow': { en: 'Music requests', fr: 'Demandes de musique' },
+  'requests.title': { en: 'My requests', fr: 'Mes demandes' },
+  'requests.subtitle': {
+    en: 'Albums you asked for, until they reach the library.',
+    fr: 'Les albums que vous avez demandés, jusqu’à leur arrivée dans la bibliothèque.',
+  },
+  'requests.find': { en: 'Find an album', fr: 'Chercher un album' },
+  'requests.loading': { en: 'Loading requests…', fr: 'Chargement des demandes…' },
+  'requests.emptyTitle': { en: 'No requests yet', fr: 'Aucune demande' },
+  'requests.emptyDescription': {
+    en: 'Search for an album: if it is not in the library, you can request it.',
+    fr: 'Cherchez un album : s’il n’est pas dans la bibliothèque, vous pourrez le demander.',
+  },
+  'requests.listen': { en: 'Listen', fr: 'Écouter' },
+  'requests.listenAria': { en: 'Listen to {title}', fr: 'Écouter {title}' },
+  'requests.request': { en: 'Request', fr: 'Demander' },
+  'requests.requestAria': { en: 'Request {title}', fr: 'Demander {title}' },
+  'requests.cancel': { en: 'Cancel', fr: 'Annuler' },
+  'requests.cancelConfirm': {
+    en: 'Cancel your request for “{title}”?',
+    fr: 'Annuler votre demande pour « {title} » ?',
+  },
+  'requests.state.pending_approval': { en: 'Awaiting approval', fr: 'À valider' },
+  'requests.state.requested': { en: 'Searching', fr: 'Recherche en cours' },
+  'requests.state.processing': { en: 'Downloading', fr: 'Téléchargement' },
+  'requests.state.available': { en: 'Available', fr: 'Disponible' },
+  'requests.state.failed': { en: 'Failed', fr: 'Échec' },
+  'requests.state.rejected': { en: 'Declined', fr: 'Refusée' },
+  'requests.state.cancelled': { en: 'Cancelled', fr: 'Annulée' },
+  'requests.quota.active': {
+    en: '{used} of {limit} requests in progress',
+    fr: '{used} demande(s) en cours sur {limit}',
+  },
+  'requests.quota.day': {
+    en: '{used} of {limit} requests in the last 24 hours',
+    fr: '{used} demande(s) sur {limit} ces dernières 24 h',
+  },
+  'requests.quota.week': {
+    en: '{used} of {limit} requests in the last 7 days',
+    fr: '{used} demande(s) sur {limit} ces 7 derniers jours',
+  },
+  'requests.needsApproval': {
+    en: 'An administrator approves each request before it is sent.',
+    fr: 'Un administrateur valide chaque demande avant son envoi.',
+  },
+  'requests.adminOnly': {
+    en: 'Only administrators can request music.',
+    fr: 'Seuls les administrateurs peuvent demander de la musique.',
+  },
+  'requests.notConfigured': {
+    en: 'Requests are off: Lidarr is not connected.',
+    fr: 'Les demandes sont désactivées : Lidarr n’est pas connecté.',
+  },
+  'requests.notConfiguredAdmin': {
+    en: 'Requests are off: set LIDARR_URL and LIDARR_API_KEY on the server, then restart 7MI Core.',
+    fr: 'Les demandes sont désactivées : renseignez LIDARR_URL et LIDARR_API_KEY sur le serveur, puis redémarrez 7MI Core.',
+  },
+  'requests.error.lidarr_unreachable': {
+    en: 'Lidarr is not responding. The request will be sent again automatically.',
+    fr: 'Lidarr ne répond pas. La demande sera renvoyée automatiquement.',
+  },
+  'requests.error.lidarr_not_found': {
+    en: 'Lidarr does not know this album yet.',
+    fr: 'Lidarr ne connaît pas encore cet album.',
+  },
+  'requests.error.lidarr_misconfigured': {
+    en: 'Lidarr has no quality profile or accessible music folder.',
+    fr: 'Lidarr n’a pas de profil de qualité ou de dossier de musique accessible.',
+  },
+  'requests.error.lidarr_rejected': {
+    en: 'Lidarr refused this album.',
+    fr: 'Lidarr a refusé cet album.',
+  },
+  'requests.error.download_failed': {
+    en: 'The download failed.',
+    fr: 'Le téléchargement a échoué.',
+  },
+  'requests.error.import_blocked': {
+    en: 'Downloaded, but Lidarr needs an administrator to finish the import.',
+    fr: 'Téléchargé, mais un administrateur doit terminer l’import dans Lidarr.',
+  },
+  'requests.error.removed_from_lidarr': {
+    en: 'This album was removed from Lidarr.',
+    fr: 'Cet album a été retiré de Lidarr.',
+  },
+  'requests.error.quota_exceeded': {
+    en: 'You have reached your request limit.',
+    fr: 'Vous avez atteint votre limite de demandes.',
+  },
+  'requests.error.already_requested': {
+    en: 'You already requested this album.',
+    fr: 'Vous avez déjà demandé cet album.',
+  },
+  'requests.error.already_available': {
+    en: 'This album is already in the library.',
+    fr: 'Cet album est déjà dans la bibliothèque.',
+  },
+  'requests.error.already_downloading': {
+    en: 'This album is already downloading.',
+    fr: 'Cet album est déjà en cours de téléchargement.',
+  },
+  'requests.error.musicbrainz_unreachable': {
+    en: 'MusicBrainz is busy. Try again in a moment.',
+    fr: 'MusicBrainz est surchargé. Réessayez dans un instant.',
+  },
+  'requests.error.too_many_attempts': {
+    en: 'Too many searches. Wait a minute and try again.',
+    fr: 'Trop de recherches. Patientez une minute et réessayez.',
+  },
+  'admin.tab.requests': { en: 'Requests', fr: 'Demandes' },
+  'admin.requests.filter': { en: 'Filter by status', fr: 'Filtrer par statut' },
+  'admin.requests.all': { en: 'All requests', fr: 'Toutes les demandes' },
+  'admin.requests.emptyTitle': { en: 'No requests', fr: 'Aucune demande' },
+  'admin.requests.approve': { en: 'Approve', fr: 'Valider' },
+  'admin.requests.reject': { en: 'Decline', fr: 'Refuser' },
+  'admin.requests.retry': { en: 'Retry', fr: 'Relancer' },
+  'admin.requests.cancel': { en: 'Cancel', fr: 'Annuler' },
+  'admin.requests.cancelConfirm': {
+    en: 'Cancel “{title}” for everyone who requested it?',
+    fr: 'Annuler « {title} » pour tous ses demandeurs ?',
+  },
+  'admin.requests.by': { en: 'Requested by {names}', fr: 'Demandé par {names}' },
+  'admin.requests.settings': { en: 'Request settings', fr: 'Réglages des demandes' },
+  'admin.requests.requireApproval': {
+    en: 'Approve member requests',
+    fr: 'Valider les demandes des membres',
+  },
+  'admin.requests.requireApprovalHint': {
+    en: 'Off: requests go straight to Lidarr. Administrators never need approval.',
+    fr: 'Désactivé : les demandes partent directement dans Lidarr. Les admins n’ont jamais besoin d’accord.',
+  },
+  'admin.requests.adminOnly': {
+    en: 'Administrators only',
+    fr: 'Réservé aux administrateurs',
+  },
+  'admin.requests.adminOnlyHint': {
+    en: 'Members can no longer request music.',
+    fr: 'Les membres ne peuvent plus demander de musique.',
+  },
+  'admin.requests.adminOnlyForced': {
+    en: 'Set by APP_REQUESTS_ADMIN_ONLY on the server.',
+    fr: 'Imposé par APP_REQUESTS_ADMIN_ONLY sur le serveur.',
+  },
+  'admin.requests.quotaPeriod': { en: 'What the quota limits', fr: 'Ce que limite le quota' },
+  'admin.requests.quotaPeriodHint': {
+    en: 'The number is set for each account in the Users tab.',
+    fr: 'Le nombre se règle pour chaque compte dans l’onglet Utilisateurs.',
+  },
+  'admin.requests.quota.active': {
+    en: 'Requests in progress at once',
+    fr: 'Demandes en cours en même temps',
+  },
+  'admin.requests.quota.day': { en: 'New requests per 24 hours', fr: 'Nouvelles demandes par 24 h' },
+  'admin.requests.quota.week': { en: 'New requests per 7 days', fr: 'Nouvelles demandes par 7 jours' },
+  'admin.requests.quality': { en: 'Quality profile', fr: 'Profil de qualité' },
+  'admin.requests.metadata': { en: 'Metadata profile', fr: 'Profil de métadonnées' },
+  'admin.requests.rootFolder': { en: 'Music folder', fr: 'Dossier de musique' },
+  'admin.requests.lidarrDefault': { en: 'First one in Lidarr', fr: 'Le premier de Lidarr' },
+  'admin.requests.newArtistsOnly': {
+    en: 'Used when 7MI adds a new artist to Lidarr.',
+    fr: 'Utilisé quand 7MI ajoute un nouvel artiste dans Lidarr.',
+  },
+  'admin.requests.freeSpace': { en: '{size} free', fr: '{size} libres' },
+  'admin.requests.testing': { en: 'Testing the connection…', fr: 'Test de la connexion…' },
+  'admin.requests.connected': {
+    en: 'Lidarr {version} connected · {count} in queue',
+    fr: 'Lidarr {version} connecté · {count} en file',
+  },
+  'admin.requests.connectionFailed': {
+    en: 'Lidarr is not responding: {error}',
+    fr: 'Lidarr ne répond pas : {error}',
+  },
+  'admin.requests.test': { en: 'Test connection', fr: 'Tester la connexion' },
   'admin.tempPassword.title': { en: 'Temporary password', fr: 'Mot de passe temporaire' },
   'admin.tempPassword.description': {
     en: 'This password is shown only once. Share it with the user through a secure channel.',
@@ -1029,6 +1200,7 @@ const messages = {
     en: 'MusicBrainz User-Agent',
     fr: 'User-Agent MusicBrainz',
   },
+  'admin.system.config.coverart_url': { en: 'Cover Art Archive URL', fr: 'URL Cover Art Archive' },
   'admin.system.config.lrclib_url': { en: 'LRCLIB URL', fr: 'URL LRCLIB' },
   'admin.system.yes': { en: 'yes', fr: 'oui' },
   'admin.system.no': { en: 'no', fr: 'non' },
@@ -1076,10 +1248,6 @@ const messages = {
   },
   'admin.system.sqlite': { en: 'SQLite database', fr: 'Base SQLite' },
   'admin.system.notConfigured': { en: 'Service not configured', fr: 'Service non configuré' },
-  'admin.system.lidarrPhase4': {
-    en: 'Phase 4: remote search and requests',
-    fr: 'Phase 4 : recherches distantes et demandes',
-  },
   'admin.system.effectiveConfig': { en: 'Effective configuration', fr: 'Configuration effective' },
   'admin.audit.range': {
     en: 'Audit log — {from} to {to}',

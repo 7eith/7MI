@@ -315,8 +315,7 @@ All upstream URLs come from server configuration, **never** from a client-suppli
 | `NAVIDROME_CLIENT_NAME` | `7mi` | Subsonic `c` parameter |
 | `LIDARR_URL` | `http://lidarr:8686` | Music requests |
 | `LIDARR_API_KEY` | `...` | Lidarr API |
-| `LIDARR_QUALITY_PROFILE_ID` | `1` | Default quality profile |
-| `LIDARR_ROOT_FOLDER` | `/music` | Lidarr target folder |
+| `COVERART_URL` | `https://coverartarchive.org` | Covers of remote albums |
 | `MUSICBRAINZ_USER_AGENT` | `7MI/0.1 (contact@example.com)` | Required User-Agent |
 | `LRCLIB_URL` | `https://lrclib.net` | Lyrics fallback |
 | `RUST_LOG` | `info,tower_http=debug` | Logs |
@@ -444,7 +443,7 @@ Rules:
 | GET | `/api/albums/:id` | Album details + tracks |
 | GET | `/api/artists/:id` | Artist + albums |
 | GET | `/api/songs/:id` | Track details |
-| GET | `/api/search` | Local search + remote albums (MusicBrainz/Lidarr) |
+| GET | `/api/search` | Local search |
 | GET | `/api/genres` | Genres |
 | GET | `/api/favorites` | User favorites |
 | POST | `/api/favorites` | Add/remove a favorite |
@@ -465,7 +464,9 @@ Rules:
 | GET | `/api/requests/search` | Search missing albums (MusicBrainz/Lidarr) |
 | POST | `/api/requests` | Request an album (Lidarr) |
 | GET | `/api/requests` | User requests |
-| GET | `/api/requests/:id` | Request status |
+| GET / DELETE | `/api/requests/:id` | Request status / cancel |
+| POST | `/api/requests/:id/retry` | Retry a failed request |
+| GET | `/api/requests/cover/:mbid` | Remote album cover (cache) |
 | GET | `/api/devices` | User devices |
 | GET | `/api/devices/ws` | State/control WebSocket |
 | GET | `/api/admin/users` | List users (admin) |
@@ -476,7 +477,9 @@ Rules:
 | POST | `/api/admin/users/:id/revoke-sessions` | Revoke sessions (admin) |
 | GET | `/api/admin/sessions` | Active sessions (admin) |
 | GET | `/api/admin/requests` | All requests (admin) |
-| POST | `/api/admin/requests/:id/retry` | Retry a request (admin) |
+| POST | `/api/admin/requests/:id/:action` | Approve, reject, retry or cancel (admin) |
+| GET / PUT | `/api/admin/requests/settings` | Request rules and Lidarr choices (admin) |
+| GET | `/api/admin/requests/lidarr` | Lidarr connection test (admin) |
 | GET | `/api/admin/system` | Health, versions, integration status (admin) |
 | POST | `/api/admin/cache/clear` | Clear artwork/lyrics cache (admin) |
 | POST | `/api/admin/scan` | Trigger a Navidrome scan (admin, if admin account) |
@@ -593,18 +596,8 @@ CREATE TABLE mixes (
 );
 CREATE INDEX idx_mixes_user_date ON mixes(user_id, for_date);
 
-CREATE TABLE request_jobs (
-    id           TEXT PRIMARY KEY,
-    user_id      TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    kind         TEXT NOT NULL DEFAULT 'music_album',
-    external_id  TEXT NOT NULL,               -- MBID / release-group MBID
-    title        TEXT NOT NULL,
-    artist       TEXT,
-    state        TEXT NOT NULL,               -- requested, processing, available, failed
-    payload      TEXT,                        -- JSON (Lidarr IDs...)
-    created_at   INTEGER NOT NULL,
-    updated_at   INTEGER NOT NULL
-);
+-- request_jobs (one per album, UNIQUE(kind, external_id)) and request_watchers (one per requester):
+-- see apps/core/migrations/0004_phase4.sql
 
 CREATE TABLE devices (
     id           TEXT PRIMARY KEY,
@@ -672,7 +665,7 @@ Each item contains at least:
 Remote search (music only):
 
 - **MusicBrainz**: search artists/albums/release-groups (rate limit 1 req/s, identifiable User-Agent).
-- **Lidarr**: `album/lookup` / `artist/lookup` for requestable candidates and Lidarr IDs.
+- **Lidarr**: `album/lookup` by MBID, only when the request is sent.
 - Cache for 5-15 minutes.
 - Match by **MBID** first; fall back to normalized title/artist.
 - Never show a remote album as "available": `available=false` until the local library returns it.
@@ -731,14 +724,14 @@ No Seerr, no movies/TV. The music flow goes directly through **Lidarr** and **Mu
 
 - **Search**: MusicBrainz and/or Lidarr lookup (artists, albums, release-groups).
 - **Local availability**: local search through the service account; if the album exists → `available` → `play`.
-- **Request**: if missing → `request` → Lidarr (add artist/album, monitor, quality, root folder configured via env).
-- **Tracking**: Lidarr queue / album status; polling every 5-15 s or WebSocket.
+- **Request**: if missing → `request` → Lidarr (add artist/album, monitor; profiles and root folder chosen in the admin UI).
+- **Tracking**: one Core worker polls the Lidarr queue and album status every 10 s while a request is moving, every 60 s otherwise. Routes only write to the database.
 - **Import**: Lidarr imports into `music/`; Navidrome scans and the album becomes available.
 - **Multi-user / roles**:
-  - each `request_job` carries the requesting `user_id`;
+  - each `request_job` carries the first requester's `user_id`; `request_watchers` lists everyone who asked;
   - by default any active user can request; `APP_REQUESTS_ADMIN_ONLY=true` restricts this to admins;
-  - per-user quota (`users.request_quota`): active or daily requests (to be defined);
-  - admin approval possible later (`pending_approval` state);
+  - per-user quota (`users.request_quota`), counted on requests in progress, per 24 h or per 7 days: an admin setting;
+  - admin approval (`pending_approval` state) is an admin setting; admins skip it;
   - avoid duplicates: if an album is already requested/in progress, reuse the existing job and associate the requester.
 - **Deduplication** by MBID; never create the same album twice in Lidarr.
 - **Unified statuses**:
@@ -1223,12 +1216,12 @@ Navidrome is not required by the client: today it only provides the **library en
 
 ### 10.2 Lidarr
 
-- Configuration via env: URL, API key, quality profile, root folder.
-- Search: `album/lookup` / `artist/lookup`.
-- Add: create the artist if needed, add/monitor the album.
+- Configuration: URL and API key via env; quality profile, metadata profile and root folder in the admin UI (default: the first of each in Lidarr).
+- Search: `album/lookup` by MBID.
+- Add: create the artist if needed without monitoring the rest of their catalog, add/monitor the album. The Core only unmonitors albums it monitored itself.
 - Tracking: Lidarr queue, album status, history.
 - Import: Lidarr drops files into `music/`; Navidrome scans and the album becomes available.
-- Multi-user: each request carries the `user_id`; MBID deduplication; admin restriction via `APP_REQUESTS_ADMIN_ONLY`; quota via `users.request_quota`; admin approval later.
+- Multi-user: each request carries the `user_id`; MBID deduplication; admin restriction via `APP_REQUESTS_ADMIN_ONLY`; quota via `users.request_quota`; optional admin approval.
 
 ### 10.3 Import and "download to library"
 
@@ -1293,8 +1286,6 @@ services:
       NAVIDROME_SERVICE_PASSWORD: ${NAVIDROME_SERVICE_PASSWORD}
       LIDARR_URL: http://lidarr:8686
       LIDARR_API_KEY: ${LIDARR_API_KEY}
-      LIDARR_QUALITY_PROFILE_ID: "1"
-      LIDARR_ROOT_FOLDER: /music
       MUSICBRAINZ_USER_AGENT: "7MI/0.1 (contact@example.com)"
       RUST_LOG: info
     volumes:
@@ -1369,12 +1360,12 @@ services:
 
 ### Phase 4 — Music requests
 
-- [ ] Lidarr + MusicBrainz bridge.
-- [ ] Unified local/remote search.
-- [ ] Listen / Request buttons + statuses.
-- [ ] Per-user request attribution, quotas, deduplication, admin-only option.
-- [ ] Admin interface: request queue, retry, Lidarr connection test.
-- [ ] Import → Navidrome scan → album available.
+- [x] Lidarr + MusicBrainz bridge.
+- [x] Unified local/remote search.
+- [x] Listen / Request buttons + statuses.
+- [x] Per-user request attribution, quotas, deduplication, admin-only option.
+- [x] Admin interface: request queue, retry, Lidarr connection test.
+- [x] Import → Navidrome scan → album available.
 
 ### Phase 5 — Comfort and full offline
 
@@ -1390,7 +1381,7 @@ services:
 ## 13. Open questions
 
 - **Navidrome or library built into the Core?** Not decided: Navidrome is recommended for the MVP behind a `LibraryBackend` abstraction; Core-only alternative (built-in scan/tags/stream/transcoding) if a single service is the priority. Jellyfin is not needed.
-- **User management**: Core as identity provider + Navidrome service account (or no service account with Core-only). Still to define: per-user Lidarr request quota (active vs daily), admin approval, password policy.
+- **User management**: Core as identity provider + Navidrome service account (or no service account with Core-only). Request quota period and admin approval are admin settings since Phase 4. Still to define: password policy.
 - **Navidrome and auth**: if Navidrome is kept, the Core uses a service account; app users remain managed by the Core.
 - **Tauri**: Option B selected (embedded SPA, Bearer + keychain, CORS). The fine-grained offline strategy remains to be defined (what works offline, sync queue, expired session).
 - **2DIN theme**: implemented in Phase 3 (`features/theme/pioneer`: tokens, 15 tints, chrome faceplate, OEL canvas, `.lkd` decoder, 5 on-demand clips, IndexedDB/SW cache, `THIRD-PARTY-NOTICES.md`); references are `adainstarks/PioneerVFD` + `youxufkhan/carozerra` (MIT). Custom `.lkd` drag & drop import remains future work.

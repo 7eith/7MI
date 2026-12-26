@@ -1,3 +1,4 @@
+pub mod lidarr;
 pub mod musicbrainz;
 pub mod navidrome;
 

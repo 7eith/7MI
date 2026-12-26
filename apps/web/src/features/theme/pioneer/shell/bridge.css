@@ -269,6 +269,7 @@ body.pvfd-theme-active .Root__main-view .main-view-container .main-home-filterCh
   font-size: 14px;
   line-height: 15px;
 }
+.p7-card-action { margin-top: 8px; }
 .main-card-PlayButtonContainer {
   position: absolute;
   top: 108px;
