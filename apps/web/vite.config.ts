@@ -3,6 +3,14 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
+// Le thème Pioneer pèse plus lourd que l'app : il n'est ni préchargé ni mis en
+// précache, seulement gardé en cache chez ceux qui l'activent.
+const PIONEER_ASSETS = [
+  '**/assets/pioneerVFD-*',
+  '**/assets/PioneerShell-*',
+  '**/assets/{vt323,share-tech-mono,iceland,silkscreen,barlow-condensed}-*',
+];
+
 export default defineConfig({
   plugins: [
     react(),
@@ -37,9 +45,20 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        globIgnores: PIONEER_ASSETS,
         navigateFallback: '/index.html',
         cleanupOutdatedCaches: true,
         runtimeCaching: [
+          {
+            urlPattern:
+              /\/assets\/(pioneerVFD|PioneerShell|vt323|share-tech-mono|iceland|silkscreen|barlow-condensed)-/,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: '7mi-pioneer-theme',
+              expiration: { maxEntries: 40, maxAgeSeconds: 90 * 24 * 60 * 60 },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
           {
             urlPattern: /\/api\/cover\//,
             handler: 'CacheFirst',

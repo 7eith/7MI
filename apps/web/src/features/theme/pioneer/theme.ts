@@ -71,6 +71,24 @@ export function readThemeMode(preferences: Record<string, unknown>): ThemeMode {
   return preferences[PREF_THEME] === 'pioneer' ? 'pioneer' : 'studio';
 }
 
+const THEME_CACHE_KEY = '7mi.theme';
+
+export function recallThemeMode(): ThemeMode {
+  try {
+    return window.localStorage.getItem(THEME_CACHE_KEY) === 'pioneer' ? 'pioneer' : 'studio';
+  } catch {
+    return 'studio';
+  }
+}
+
+export function rememberThemeMode(mode: ThemeMode): void {
+  try {
+    window.localStorage.setItem(THEME_CACHE_KEY, mode);
+  } catch {
+    // Stockage indisponible : le thème s'applique après le chargement du compte.
+  }
+}
+
 export function readPioneerSettings(preferences: Record<string, unknown>): PioneerSettings {
   const raw = preferences[PREF_PIONEER];
   const source = raw && typeof raw === 'object' && !Array.isArray(raw)
@@ -108,12 +126,12 @@ export function applyPioneerTheme(mode: ThemeMode, settings: PioneerSettings) {
   const root = document.documentElement;
   const tint = getTint(settings.tint);
   root.dataset.theme = mode === 'pioneer' ? 'pioneer' : 'studio';
-  root.dataset.pvfdTint = tint.id;
-  root.dataset.pvfdMode = settings.mode;
-  root.dataset.pvfdDim = settings.dim ? 'on' : 'off';
-  root.dataset.pvfdPulse = settings.pulse ? 'on' : 'off';
-  root.style.setProperty('--pvfd-tint', tint.primary);
-  root.style.setProperty('--pvfd-tint-mid', tint.mid);
-  root.style.setProperty('--pvfd-tint-glow', tint.glow);
-  root.style.setProperty('--pvfd-tint-rgb', tint.rgb);
+  root.dataset.pvcTint = tint.id;
+  root.dataset.pvcMode = settings.mode;
+  root.dataset.pvcDim = settings.dim ? 'on' : 'off';
+  root.dataset.pvcPulse = settings.pulse ? 'on' : 'off';
+  root.style.setProperty('--pvc-tint', tint.primary);
+  root.style.setProperty('--pvc-tint-mid', tint.mid);
+  root.style.setProperty('--pvc-tint-glow', tint.glow);
+  root.style.setProperty('--pvc-tint-rgb', tint.rgb);
 }

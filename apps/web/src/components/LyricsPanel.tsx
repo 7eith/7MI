@@ -11,7 +11,7 @@ import { usePlayer, usePlayerProgress } from '../lib/player';
 import { ErrorBlock, LoadingBlock } from './Feedback';
 import { Modal } from './Modal';
 
-function activeLineIndex(lines: LyricLine[], time: number): number {
+export function activeLineIndex(lines: LyricLine[], time: number): number {
   let index = -1;
   for (let cursor = 0; cursor < lines.length; cursor += 1) {
     const start = lines[cursor].start;

@@ -972,7 +972,7 @@ Principle: a "physical car stereo" theme, but modern; not an exact brand imitati
 
 - **[adainstarks/PioneerVFD](https://github.com/adainstarks/PioneerVFD)** (MIT, Spicetify JS/CSS, ~960 KB CSS, ~580 KB JS):
   - take: palette and `--pvfd-*` tokens, chrome faceplate structure, 15 tints, segment LCD, `FULL`/`ECO` modes, `PULSE`/`FACE`/full-screen ideas, `ATT`/`DIM`/`LST` behavior;
-  - do not import as-is: the CSS/JS targets Spotify's DOM (Spicetify) and is heavy; reimplement it as React/Tailwind components;
+  - **decision (2026-12-26)**: the theme must match the original exactly, so its engine and CSS are now bundled unmodified apart from the patches in `scripts/sync-pioneervfd.mjs`. `engine/` gives them a Spicetify-compatible player API and `shell/` the DOM they target. They load only with the theme. The React reimplementation remains for car mode and small screens;
   - fonts: Musieer/Neuropol (Larabie Fonts, free for personal/commercial use but with redistribution conditions) and Google Fonts imported in `user.css`; prefer open-source fonts bundled via `@fontsource` for Tauri offline use, or comply with the licenses/attribution;
   - do not copy analytics/ad scripts.
 - **[youxufkhan/carozerra](https://github.com/youxufkhan/carozerra)** (MIT, JS/Python/Kotlin, 148 ★):

@@ -7,6 +7,9 @@ import { ArtistCard } from '../components/ArtistCard';
 import { EmptyBlock, ErrorBlock, LoadingBlock, PageHeader } from '../components/Feedback';
 import { secondaryButtonClass } from '../components/Form';
 import { TrackList } from '../components/TrackList';
+import { useTheme } from '../features/theme/pioneer/ThemeProvider';
+import { LikedArtwork } from '../features/theme/pioneer/shell/Artwork';
+import { EntityView } from '../features/theme/pioneer/shell/EntityView';
 import { api } from '../lib/api';
 import { useAuthUser } from '../lib/auth';
 import { cn } from '../lib/format';
@@ -21,6 +24,7 @@ export function FavoritesScreen() {
   const user = useAuthUser();
   const { navigate } = useRouter();
   const { playQueue } = usePlayer();
+  const { fullPioneer } = useTheme();
   const [filter, setFilter] = useState<FavoriteFilter>('all');
 
   const query = useQuery({
@@ -44,6 +48,48 @@ export function FavoritesScreen() {
   const showTracks = filter === 'all' || filter === 'tracks';
   const showAlbums = filter === 'all' || filter === 'albums';
   const showArtists = filter === 'all' || filter === 'artists';
+
+  if (fullPioneer && query.data) {
+    return (
+      <EntityView
+        type={t('common.playlist')}
+        title={t('pioneer.likedSongs')}
+        artwork={<LikedArtwork />}
+        tracks={tracks}
+        subtitle={
+          <>
+            <b>{user.display_name || user.username}</b>
+            <span>
+              {` · ${t(tracks.length === 1 ? 'pioneer.trackCount.one' : 'pioneer.trackCount.other', {
+                count: tracks.length,
+              })}`}
+            </span>
+          </>
+        }
+      >
+        {total === 0 ? (
+          <EmptyBlock title={t('favorites.emptyTitle')} description={t('favorites.emptyDescription')} />
+        ) : null}
+        <TrackList tracks={tracks} showAlbum />
+        {albums.length > 0 ? (
+          <>
+            <h2>{t('common.albums')}</h2>
+            <AlbumGrid albums={albums} />
+          </>
+        ) : null}
+        {artists.length > 0 ? (
+          <>
+            <h2>{t('common.artists')}</h2>
+            <div className="p7-card-grid">
+              {artists.map((artist) => (
+                <ArtistCard key={artist.id} artist={artist} />
+              ))}
+            </div>
+          </>
+        ) : null}
+      </EntityView>
+    );
+  }
 
   return (
     <div>

@@ -206,7 +206,7 @@ export function OelDisplay({
 
   return (
     <div
-      className={`pvfd-lcd relative overflow-hidden rounded-md ${className ?? ''}`}
+      className={`pvc-lcd relative overflow-hidden rounded-md ${className ?? ''}`}
       role="img"
       aria-label={clip ? `OEL display: ${clip.replace(/\.lkd$/i, '')}` : 'OEL display'}
       data-oel-mode={mode}
@@ -218,8 +218,8 @@ export function OelDisplay({
         className="block h-auto w-full"
         style={{ imageRendering: 'pixelated', aspectRatio: '4 / 1' }}
       />
-      <div className="pvfd-scanlines pointer-events-none absolute inset-0" />
-      <div className="pvfd-glow pointer-events-none absolute inset-0 rounded-md" />
+      <div className="pvc-scanlines pointer-events-none absolute inset-0" />
+      <div className="pvc-glow pointer-events-none absolute inset-0 rounded-md" />
     </div>
   );
 }

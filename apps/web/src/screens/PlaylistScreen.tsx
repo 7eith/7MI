@@ -24,6 +24,9 @@ import {
 } from '../components/Form';
 import { Modal } from '../components/Modal';
 import { TrackList } from '../components/TrackList';
+import { useTheme } from '../features/theme/pioneer/ThemeProvider';
+import { Artwork } from '../features/theme/pioneer/shell/Artwork';
+import { EntityView } from '../features/theme/pioneer/shell/EntityView';
 import { api } from '../lib/api';
 import type { Track } from '../lib/api';
 import { useAuthUser } from '../lib/auth';
@@ -34,6 +37,7 @@ import { useRouter } from '../lib/router';
 
 export function PlaylistScreen({ id }: { id: string }) {
   const { t } = useI18n();
+  const { fullPioneer } = useTheme();
   const user = useAuthUser();
   const { back, navigate } = useRouter();
   const queryClient = useQueryClient();
@@ -136,6 +140,152 @@ export function PlaylistScreen({ id }: { id: string }) {
 
   const totalDuration = tracks.reduce((sum, track) => sum + (track.duration ?? 0), 0);
 
+  const editModal = (
+    <Modal
+      open={editOpen}
+      title={t('playlist.editTitle')}
+      onClose={() => {
+        if (!updateMutation.isPending) setEditOpen(false);
+      }}
+      size="sm"
+      footer={
+        <>
+          <button
+            type="button"
+            onClick={() => setEditOpen(false)}
+            disabled={updateMutation.isPending}
+            className={secondaryButtonClass}
+          >
+            {t('common.cancel')}
+          </button>
+          <button
+            type="submit"
+            form="edit-playlist-form"
+            disabled={updateMutation.isPending || !name.trim()}
+            className={primaryButtonClass}
+          >
+            {updateMutation.isPending ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : (
+              <Pencil className="size-4" />
+            )}
+            {t('common.save')}
+          </button>
+        </>
+      }
+    >
+      <form id="edit-playlist-form" onSubmit={submitEdit} className="space-y-4">
+        <Field label={t('playlists.name')}>
+          <input
+            type="text"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            required
+            maxLength={100}
+            autoFocus
+            className={inputClass}
+          />
+        </Field>
+        <Field label={t('playlists.description')} hint={t('playlist.descriptionHintEdit')}>
+          <textarea
+            value={description}
+            onChange={(event) => setDescription(event.target.value)}
+            maxLength={500}
+            rows={3}
+            className={`${inputClass} resize-none`}
+          />
+        </Field>
+        <FormError error={updateMutation.error} />
+      </form>
+    </Modal>
+  );
+
+  const openEdit = () => {
+    if (!playlist) return;
+    setName(playlist.name);
+    setDescription(playlist.description ?? '');
+    updateMutation.reset();
+    setEditOpen(true);
+  };
+
+  const confirmDelete = () => {
+    if (playlist && window.confirm(t('playlist.deleteConfirm', { name: playlist.name }))) {
+      deleteMutation.mutate();
+    }
+  };
+
+  if (fullPioneer && playlist && detail) {
+    return (
+      <EntityView
+        type={t('common.playlist')}
+        title={playlist.name}
+        artwork={<Artwork url={tracks.find((track) => track.artwork_url)?.artwork_url} />}
+        tracks={tracks}
+        subtitle={
+          <span>
+            {[
+              playlist.description,
+              t(trackIds.length === 1 ? 'pioneer.trackCount.one' : 'pioneer.trackCount.other', {
+                count: trackIds.length,
+              }),
+              totalDuration > 0 ? formatDuration(totalDuration) : null,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </span>
+        }
+        actions={
+          <>
+            <button
+              type="button"
+              className="p7-action"
+              aria-label={t('playlist.edit')}
+              title={t('playlist.edit')}
+              onClick={openEdit}
+            >
+              <Pencil />
+            </button>
+            <button
+              type="button"
+              className="p7-action"
+              aria-label={t('playlist.delete')}
+              title={t('playlist.delete')}
+              disabled={deleteMutation.isPending}
+              onClick={confirmDelete}
+            >
+              <Trash2 />
+            </button>
+          </>
+        }
+      >
+        {deleteMutation.isError ? <FormError error={deleteMutation.error} /> : null}
+        {updateMutation.isError ? <FormError error={updateMutation.error} /> : null}
+        {detail.tracks_unavailable ? (
+          <Notice variant="error">{t('playlist.navidromeUnavailable')}</Notice>
+        ) : null}
+        {tracks.length > 0 ? (
+          <TrackList
+            tracks={tracks}
+            showAlbum
+            busy={updateMutation.isPending}
+            onRemove={removeTrack}
+            onMove={canReorder ? moveTrack : undefined}
+          />
+        ) : (
+          <EmptyBlock
+            title={trackIds.length > 0 ? t('playlist.tracksNotFoundTitle') : t('playlist.emptyTitle')}
+            description={
+              trackIds.length > 0
+                ? t('playlist.tracksNotFoundDescription')
+                : t('playlist.emptyDescription')
+            }
+          />
+        )}
+        {editModal}
+      </EntityView>
+    );
+  }
+
   return (
     <div>
       <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
@@ -147,12 +297,7 @@ export function PlaylistScreen({ id }: { id: string }) {
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={() => {
-                setName(playlist.name);
-                setDescription(playlist.description ?? '');
-                updateMutation.reset();
-                setEditOpen(true);
-              }}
+              onClick={openEdit}
               className={secondaryButtonClass}
             >
               <Pencil className="size-4" />
@@ -161,13 +306,7 @@ export function PlaylistScreen({ id }: { id: string }) {
             <button
               type="button"
               disabled={deleteMutation.isPending}
-              onClick={() => {
-                if (
-                  window.confirm(t('playlist.deleteConfirm', { name: playlist.name }))
-                ) {
-                  deleteMutation.mutate();
-                }
-              }}
+              onClick={confirmDelete}
               className={dangerButtonClass}
             >
               {deleteMutation.isPending ? (
@@ -286,63 +425,7 @@ export function PlaylistScreen({ id }: { id: string }) {
         </div>
       ) : null}
 
-      <Modal
-        open={editOpen}
-        title={t('playlist.editTitle')}
-        onClose={() => {
-          if (!updateMutation.isPending) setEditOpen(false);
-        }}
-        size="sm"
-        footer={
-          <>
-            <button
-              type="button"
-              onClick={() => setEditOpen(false)}
-              disabled={updateMutation.isPending}
-              className={secondaryButtonClass}
-            >
-              {t('common.cancel')}
-            </button>
-            <button
-              type="submit"
-              form="edit-playlist-form"
-              disabled={updateMutation.isPending || !name.trim()}
-              className={primaryButtonClass}
-            >
-              {updateMutation.isPending ? (
-                <Loader2 className="size-4 animate-spin" />
-              ) : (
-                <Pencil className="size-4" />
-              )}
-              {t('common.save')}
-            </button>
-          </>
-        }
-      >
-        <form id="edit-playlist-form" onSubmit={submitEdit} className="space-y-4">
-          <Field label={t('playlists.name')}>
-            <input
-              type="text"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              required
-              maxLength={100}
-              autoFocus
-              className={inputClass}
-            />
-          </Field>
-          <Field label={t('playlists.description')} hint={t('playlist.descriptionHintEdit')}>
-            <textarea
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-              maxLength={500}
-              rows={3}
-              className={`${inputClass} resize-none`}
-            />
-          </Field>
-          <FormError error={updateMutation.error} />
-        </form>
-      </Modal>
+      {editModal}
     </div>
   );
 }

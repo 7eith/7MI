@@ -7,6 +7,8 @@ import { ArtistCard } from '../components/ArtistCard';
 import { EmptyBlock, ErrorBlock, LoadingBlock } from '../components/Feedback';
 import { secondaryButtonClass } from '../components/Form';
 import { TrackList } from '../components/TrackList';
+import { useTheme } from '../features/theme/pioneer/ThemeProvider';
+import { PioneerHome } from '../features/theme/pioneer/shell/PioneerHome';
 import { api, mediaUrl } from '../lib/api';
 import type { FollowedRelease, Mix } from '../lib/api';
 import { useAuthUser } from '../lib/auth';
@@ -132,6 +134,7 @@ export function HomeScreen() {
   const { locale, t } = useI18n();
   const user = useAuthUser();
   const { navigate } = useRouter();
+  const { fullPioneer } = useTheme();
   const displayName = user.display_name || user.username;
 
   const homeQuery = useQuery({
@@ -160,6 +163,13 @@ export function HomeScreen() {
     retry: false,
   });
 
+  const playlistsQuery = useQuery({
+    queryKey: ['user', user.id, 'playlists'],
+    queryFn: api.playlists,
+    staleTime: 30_000,
+    enabled: fullPioneer,
+  });
+
   const favorites = favoritesQuery.data;
   const hasFavorites = Boolean(
     favorites &&
@@ -171,6 +181,23 @@ export function HomeScreen() {
     day: 'numeric',
     month: 'long',
   }).format(new Date());
+
+  if (fullPioneer) {
+    return (
+      <PioneerHome
+        displayName={displayName}
+        home={homeQuery.data}
+        mixes={(mixesQuery.data?.mixes ?? []).filter((mix) => mix.tracks.length > 0)}
+        releases={releasesQuery.data?.releases ?? []}
+        playlists={playlistsQuery.data?.playlists ?? []}
+      >
+        {homeQuery.isLoading ? <LoadingBlock label={t('home.loadingHome')} /> : null}
+        {homeQuery.isError ? (
+          <ErrorBlock error={homeQuery.error} onRetry={() => void homeQuery.refetch()} />
+        ) : null}
+      </PioneerHome>
+    );
+  }
 
   return (
     <div className="space-y-8">

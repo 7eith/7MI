@@ -7,6 +7,9 @@ import { EmptyBlock, ErrorBlock, LoadingBlock } from '../components/Feedback';
 import { FavoriteButton } from '../components/FavoriteButton';
 import { ghostButtonClass } from '../components/Form';
 import { RatingStars } from '../components/RatingStars';
+import { useTheme } from '../features/theme/pioneer/ThemeProvider';
+import { Artwork } from '../features/theme/pioneer/shell/Artwork';
+import { EntityView } from '../features/theme/pioneer/shell/EntityView';
 import { api, mediaUrl } from '../lib/api';
 import type { Artist } from '../lib/api';
 import { useAuthUser } from '../lib/auth';
@@ -41,6 +44,7 @@ function ArtistPortrait({ artist }: { artist: Artist }) {
 export function ArtistScreen({ id }: { id: string }) {
   const { t } = useI18n();
   const { back } = useRouter();
+  const { fullPioneer } = useTheme();
   const user = useAuthUser();
   const queryClient = useQueryClient();
   const query = useQuery({
@@ -73,6 +77,44 @@ export function ArtistScreen({ id }: { id: string }) {
       void queryClient.invalidateQueries({ queryKey: ['user', user.id, 'followReleases'] });
     },
   });
+
+  if (fullPioneer && artist) {
+    const albumCount = artist.album_count ?? albums.length;
+    return (
+      <EntityView
+        type={t('artist.eyebrow')}
+        title={artist.name}
+        artwork={<Artwork url={artist.artwork_url ?? artist.image_url} />}
+        tracks={[]}
+        favorite={{ kind: 'artist', id: artist.id }}
+        subtitle={
+          <span>
+            {t(albumCount === 1 ? 'pioneer.albumCount.one' : 'pioneer.albumCount.other', {
+              count: albumCount,
+            })}
+          </span>
+        }
+        actions={
+          <button
+            type="button"
+            className="p7-outline"
+            aria-pressed={following}
+            disabled={followMutation.isPending}
+            onClick={() => followMutation.mutate()}
+          >
+            {following ? t('artist.following') : t('artist.follow')}
+          </button>
+        }
+      >
+        <h2>{t('artist.discography')}</h2>
+        {albums.length > 0 ? (
+          <AlbumGrid albums={albums} />
+        ) : (
+          <EmptyBlock title={t('artist.noAlbumsTitle')} description={t('artist.noAlbumsDescription')} />
+        )}
+      </EntityView>
+    );
+  }
 
   return (
     <div>

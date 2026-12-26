@@ -1,6 +1,8 @@
 import { ArrowDown, ArrowUp, Disc3, Play, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
+import { useTheme } from '../features/theme/pioneer/ThemeProvider';
+import { PioneerTrackList } from '../features/theme/pioneer/shell/PioneerTrackList';
 import { mediaUrl } from '../lib/api';
 import type { Track } from '../lib/api';
 import { cn, formatDuration } from '../lib/format';
@@ -66,7 +68,12 @@ export interface TrackListProps {
   onMove?: (track: Track, index: number, direction: -1 | 1) => void;
 }
 
-export function TrackList({
+export function TrackList(props: TrackListProps) {
+  const { fullPioneer } = useTheme();
+  return fullPioneer ? <PioneerTrackList {...props} /> : <StudioTrackList {...props} />;
+}
+
+function StudioTrackList({
   tracks,
   showAlbum = false,
   showArtwork = true,
