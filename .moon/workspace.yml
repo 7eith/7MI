@@ -4,6 +4,7 @@ projects:
   core: apps/core
   web: apps/web
   desktop: apps/desktop
+  mobile: apps/mobile
   infra: docker
 
 vcs:

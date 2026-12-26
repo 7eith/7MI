@@ -12,7 +12,7 @@ use sqlx::FromRow;
 
 use crate::{
     audit,
-    auth::{AdminUser, CurrentUser, User},
+    auth::{AdminUser, CurrentUser, MediaUser, User},
     crypto::{new_id, now_unix, sha256_hex},
     error::ApiError,
     integrations::{
@@ -233,7 +233,7 @@ async fn local_albums(state: &AppState, words: &[String]) -> LocalAlbums {
 
 pub async fn remote_cover(
     State(state): State<AppState>,
-    _current: CurrentUser,
+    _current: MediaUser,
     Path(mbid): Path<String>,
 ) -> Result<Response, ApiError> {
     let mbid = validate_mbid(&mbid)?;

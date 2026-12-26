@@ -163,6 +163,36 @@ async fn setup_disabled_without_setup_token() {
 }
 
 #[tokio::test]
+async fn bearer_token_for_the_mobile_app_but_never_for_a_web_page() {
+    let app = TestApp::new().await;
+    app.setup_and_login_admin().await;
+    let native = || {
+        with_header(
+            login_request("admin", "admin-password-123"),
+            "x-7mi-client",
+            "native",
+        )
+    };
+
+    let (status, headers, body) = app.json(native()).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        body["token"]
+            .as_str()
+            .is_some_and(|token| !token.is_empty())
+    );
+    assert!(headers.get(header::SET_COOKIE).is_none());
+
+    // Une page web envoie toujours Origin : elle garde le cookie httpOnly.
+    let (status, headers, body) = app
+        .json(with_header(native(), "origin", "http://localhost:5173"))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.get("token").is_none());
+    assert!(session_cookie(&headers).is_some());
+}
+
+#[tokio::test]
 async fn bearer_token_only_returned_to_allowed_tauri_origin() {
     let app = TestApp::new().await;
     app.setup_and_login_admin().await;

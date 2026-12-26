@@ -1,13 +1,16 @@
 use axum::{
-    extract::FromRequestParts,
+    extract::{FromRequestParts, Query},
     http::{HeaderMap, HeaderValue, header, request::Parts},
 };
-use serde::Serialize;
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
 
 use crate::{
     config::Config,
-    crypto::{generate_session_token, hash_token, now_unix},
+    crypto::{
+        decode_key, decrypt_secret, encrypt_secret, generate_session_token, hash_token, now_unix,
+    },
     error::ApiError,
     state::AppState,
 };
@@ -34,6 +37,8 @@ pub struct User {
 pub enum AuthMethod {
     Cookie,
     Bearer,
+    /// Ticket média (lecture audio et pochettes uniquement).
+    Ticket,
 }
 
 #[derive(Debug, Clone)]
@@ -53,7 +58,16 @@ impl FromRequestParts<AppState> for CurrentUser {
     ) -> Result<Self, Self::Rejection> {
         let (token, auth_method) = extract_session_token(&parts.headers)
             .ok_or_else(|| ApiError::unauthorized("Authentication required"))?;
-        let token_hash = hash_token(&token);
+        Self::from_session(state, hash_token(&token), auth_method).await
+    }
+}
+
+impl CurrentUser {
+    async fn from_session(
+        state: &AppState,
+        token_hash: String,
+        auth_method: AuthMethod,
+    ) -> Result<Self, ApiError> {
         let now = now_unix();
 
         let session: Option<(String, i64)> = sqlx::query_as(
@@ -99,6 +113,67 @@ impl FromRequestParts<AppState> for CurrentUser {
             session_hash: token_hash,
             auth_method,
         })
+    }
+}
+
+/// Durée d'un ticket média : une longue file d'attente doit pouvoir se lire en entier.
+const MEDIA_TICKET_TTL_SECS: i64 = 24 * 60 * 60;
+
+/// Crée un ticket pour les lecteurs natifs, qui ne savent pas envoyer d'en-tête
+/// `Authorization`. Il est chiffré, lié à la session (révoquée avec elle) et ne donne accès
+/// qu'aux routes qui extraient `MediaUser`.
+pub fn create_media_ticket(
+    state: &AppState,
+    current: &CurrentUser,
+) -> Result<(String, i64), ApiError> {
+    let expires_at = now_unix() + MEDIA_TICKET_TTL_SECS;
+    let key = decode_key(&state.config.secret_key)
+        .map_err(|error| ApiError::internal_from("lecture APP_SECRET_KEY", error))?;
+    let blob = encrypt_secret(
+        &key,
+        &format!("media:{expires_at}:{}", current.session_hash),
+    )
+    .map_err(|error| ApiError::internal_from("création ticket média", error))?;
+    Ok((URL_SAFE_NO_PAD.encode(blob), expires_at))
+}
+
+fn read_media_ticket(state: &AppState, ticket: &str) -> Option<String> {
+    let blob = URL_SAFE_NO_PAD.decode(ticket).ok()?;
+    let key = decode_key(&state.config.secret_key).ok()?;
+    let plain = decrypt_secret(&key, &blob).ok()?;
+    let (expires_at, session_hash) = plain.strip_prefix("media:")?.split_once(':')?;
+    (expires_at.parse::<i64>().ok()? > now_unix()).then(|| session_hash.to_string())
+}
+
+/// Utilisateur d'une route média : session habituelle, ou `?ticket=`.
+#[derive(Debug, Clone)]
+pub struct MediaUser(pub CurrentUser);
+
+#[derive(Deserialize)]
+struct TicketQuery {
+    ticket: Option<String>,
+}
+
+impl FromRequestParts<AppState> for MediaUser {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
+        let ticket = Query::<TicketQuery>::try_from_uri(&parts.uri)
+            .ok()
+            .and_then(|query| query.0.ticket);
+        let Some(ticket) = ticket else {
+            return CurrentUser::from_request_parts(parts, state)
+                .await
+                .map(Self);
+        };
+        let session_hash = read_media_ticket(state, &ticket)
+            .ok_or_else(|| ApiError::unauthorized("Invalid or expired ticket"))?;
+        CurrentUser::from_session(state, session_hash, AuthMethod::Ticket)
+            .await
+            .map(Self)
     }
 }
 

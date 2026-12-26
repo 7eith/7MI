@@ -408,6 +408,45 @@ async fn service_account_is_verified_encrypted_and_reloaded() {
 }
 
 #[tokio::test]
+async fn media_ticket_opens_audio_and_covers_only_until_logout() {
+    let (app, _mock) = navidrome_app().await;
+    let (cookie, _) = app.setup_and_login_admin().await;
+    let get = |uri: String| {
+        axum::http::Request::get(uri)
+            .body(axum::body::Body::empty())
+            .unwrap()
+    };
+
+    let request = json_request(axum::http::Method::POST, "/api/auth/media-ticket", None);
+    let (status, _, _) = app.json(request).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let request = json_request(axum::http::Method::POST, "/api/auth/media-ticket", None);
+    let (status, _, body) = app.json(with_cookie(request, &cookie)).await;
+    assert_eq!(status, StatusCode::OK);
+    let ticket = body["ticket"].as_str().unwrap().to_string();
+
+    for uri in ["/api/stream/track-2", "/api/cover/cover-1"] {
+        let response = app.send(get(format!("{uri}?ticket={ticket}"))).await;
+        assert_eq!(response.status(), StatusCode::OK, "{uri}");
+        let response = app.send(get(format!("{uri}?ticket=x{ticket}"))).await;
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED, "{uri}");
+    }
+    // Le ticket n'ouvre pas les données du compte.
+    for uri in ["/api/auth/me", "/api/home", "/api/admin/users"] {
+        let response = app.send(get(format!("{uri}?ticket={ticket}"))).await;
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED, "{uri}");
+    }
+
+    let request = json_request(axum::http::Method::POST, "/api/auth/logout", None);
+    app.json(with_cookie(request, &cookie)).await;
+    let response = app
+        .send(get(format!("/api/stream/track-2?ticket={ticket}")))
+        .await;
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
 async fn music_proxy_home_library_search_cover_stream_scrobble_and_admin() {
     let (app, mock) = navidrome_app().await;
     let (admin_cookie, _) = app.setup_and_login_admin().await;
