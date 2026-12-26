@@ -16,6 +16,7 @@ use tower::ServiceExt;
 pub const SETUP_TOKEN: &str = "test-setup-token";
 
 pub fn test_config(cache_dir: PathBuf) -> Config {
+    let staging_dir = cache_dir.join("staging");
     Config {
         env: "test".to_string(),
         bind: "127.0.0.1:0".parse().expect("adresse de test valide"),
@@ -47,6 +48,11 @@ pub fn test_config(cache_dir: PathBuf) -> Config {
         itunes_url: "https://itunes.apple.com".to_string(),
         deezer_url: "https://api.deezer.com".to_string(),
         lrclib_url: "https://lrclib.net".to_string(),
+        staging_dir,
+        music_dir: None,
+        beets_binary: None,
+        beets_config: None,
+        import_max_file_mb: 500,
     }
 }
 

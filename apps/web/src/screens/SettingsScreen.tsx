@@ -5,9 +5,10 @@ import { PageHeader } from '../components/Feedback';
 import { Notice, secondaryButtonClass, selectClass } from '../components/Form';
 import { useTheme } from '../features/theme/pioneer/ThemeProvider';
 import { PIONEER_CLIP_IDS, PIONEER_TINTS } from '../features/theme/pioneer/theme';
-import { cn } from '../lib/format';
+import { cn, formatBytes } from '../lib/format';
 import { useI18n } from '../lib/i18n';
 import type { Language } from '../lib/i18n';
+import { useOffline } from '../lib/offline-context';
 import { useRouter } from '../lib/router';
 import {
   DEFAULT_EQ_BANDS,
@@ -36,6 +37,8 @@ export function SettingsScreen() {
   const { mode: themeMode, settings: pioneer, setMode, updateSettings } = useTheme();
   const { preferences, isLoading, error, setPreference, isSaving, saveError, refetch } =
     usePreferences();
+  const { downloads, totalDownloadBytes, pendingMutations, online, syncing, syncNow } =
+    useOffline();
 
   const quality = readPlaybackQuality(preferences);
   const scrobble = readScrobbleEnabled(preferences);
@@ -486,8 +489,53 @@ export function SettingsScreen() {
       ) : null}
 
       <section className="mt-6 rounded-2xl border border-border bg-surface/60 p-5 text-xs leading-relaxed text-muted">
-        <p className="font-medium text-text">{t('settings.offlineHeading')}</p>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="font-medium text-text">{t('settings.offlineHeading')}</p>
+          <span
+            className={cn(
+              'rounded-full border px-2.5 py-1 font-mono text-[10px] uppercase tracking-wider',
+              online
+                ? 'border-success/25 bg-success/10 text-success'
+                : 'border-cyan/25 bg-cyan/10 text-cyan',
+            )}
+          >
+            {online ? t('offline.online') : t('offline.offline')}
+          </span>
+        </div>
         <p className="mt-1">{t('settings.offlineDescription')}</p>
+        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <span className="font-mono text-[11px] text-text">
+            {t('downloads.storage', {
+              count: downloads.length,
+              size: formatBytes(totalDownloadBytes),
+            })}
+          </span>
+          {pendingMutations > 0 ? (
+            <span className="font-mono text-[11px] text-cyan">
+              {t(pendingMutations === 1 ? 'offline.pending.one' : 'offline.pending.other', {
+                count: pendingMutations,
+              })}
+            </span>
+          ) : null}
+          {online && pendingMutations > 0 ? (
+            <button
+              type="button"
+              onClick={() => void syncNow()}
+              disabled={syncing}
+              className={secondaryButtonClass}
+            >
+              {syncing ? <Loader2 className="size-3.5 animate-spin" /> : null}
+              {t('offline.syncNow')}
+            </button>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => navigate('/library?tab=downloads')}
+            className="text-xs font-medium text-accent underline underline-offset-2 hover:text-text"
+          >
+            {t('downloads.open')}
+          </button>
+        </div>
       </section>
     </div>
   );

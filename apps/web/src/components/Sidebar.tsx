@@ -62,7 +62,7 @@ function NavRow({
       }}
       aria-current={active ? 'page' : undefined}
       className={cn(
-        'group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition-colors',
+        'group flex min-h-11 w-full touch-manipulation items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition-colors',
         active
           ? 'bg-surface-2 text-text ring-1 ring-border'
           : 'text-muted hover:bg-surface-2/70 hover:text-text',
@@ -198,7 +198,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         </div>
         <div className="mt-3 flex items-center gap-2 border-t border-border pt-3 font-mono text-[10px] uppercase tracking-wider text-faint">
           <Disc3 className="size-3.5" />
-          v0.1.0 · phase 4
+          v0.1.0 · phase 5
         </div>
       </div>
     </aside>

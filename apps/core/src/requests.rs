@@ -275,6 +275,20 @@ pub async fn close_job(
     .await
     .map_err(|error| ApiError::internal_from("clôture demande", error))?;
 
+    if new_state == REJECTED && job.state != new_state {
+        crate::notifications::notify_request_watchers(
+            &state.db,
+            &job.id,
+            "request_rejected",
+            &format!("Request declined: {}", job.title),
+            job.artist.as_deref(),
+            Some("/requests"),
+            None,
+            Some(serde_json::json!({ "request_id": job.id, "state": new_state })),
+        )
+        .await;
+    }
+
     // On ne touche qu'à une surveillance activée par 7MI, jamais à celles de l'admin Lidarr.
     if job.lidarr_managed
         && let Some(album_id) = job.lidarr_album_id
@@ -610,7 +624,7 @@ async fn finish_import(state: &AppState, job: &RequestJob) -> Result<(), ApiErro
     };
 
     if found.is_some() || now - imported_at >= MATCH_GRACE_SECS {
-        sqlx::query(
+        let updated = sqlx::query(
             "UPDATE request_jobs SET state = 'available', album_id = ?, progress = NULL, \
                error_code = NULL, error_detail = NULL, imported_at = ?, updated_at = ? \
              WHERE id = ? AND state NOT IN ('cancelled', 'rejected')",
@@ -622,6 +636,27 @@ async fn finish_import(state: &AppState, job: &RequestJob) -> Result<(), ApiErro
         .execute(&state.db)
         .await
         .map_err(|error| ApiError::internal_from("demande disponible", error))?;
+        if updated.rows_affected() > 0 && job.state != AVAILABLE {
+            let link = found
+                .as_ref()
+                .map(|album_id| format!("/albums/{album_id}"))
+                .unwrap_or_else(|| "/requests".to_string());
+            crate::notifications::notify_request_watchers(
+                &state.db,
+                &job.id,
+                "request_available",
+                &format!("Available in your library: {}", job.title),
+                job.artist.as_deref(),
+                Some(&link),
+                None,
+                Some(serde_json::json!({
+                    "request_id": job.id,
+                    "state": AVAILABLE,
+                    "album_id": found,
+                })),
+            )
+            .await;
+        }
         if let Some(album_id) = found
             && let Err(error) = search::index_album(state, &album_id).await
         {
@@ -708,7 +743,7 @@ async fn update_state(
     }
     // L'état lu au début du passage doit être encore vrai : une annulation, un refus ou une
     // relance arrivés entre-temps gagnent.
-    sqlx::query(
+    let updated = sqlx::query(
         "UPDATE request_jobs SET state = ?, progress = ?, error_code = ?, error_detail = ?, \
            updated_at = ? WHERE id = ? AND state = ?",
     )
@@ -722,6 +757,42 @@ async fn update_state(
     .execute(&state.db)
     .await
     .map_err(|error| ApiError::internal_from("mise à jour demande", error))?;
+
+    if updated.rows_affected() > 0 && job.state != new_state {
+        match new_state {
+            PROCESSING => {
+                crate::notifications::notify_request_watchers(
+                    &state.db,
+                    &job.id,
+                    "request_processing",
+                    &format!("Downloading: {}", job.title),
+                    job.artist.as_deref(),
+                    Some("/requests"),
+                    Some(&format!("request:{}:processing", job.id)),
+                    Some(serde_json::json!({ "request_id": job.id, "state": PROCESSING })),
+                )
+                .await;
+            }
+            FAILED => {
+                crate::notifications::notify_request_watchers(
+                    &state.db,
+                    &job.id,
+                    "request_failed",
+                    &format!("Request failed: {}", job.title),
+                    Some(error_code.unwrap_or("The request failed")),
+                    Some("/requests"),
+                    None,
+                    Some(serde_json::json!({
+                        "request_id": job.id,
+                        "state": FAILED,
+                        "error_code": error_code,
+                    })),
+                )
+                .await;
+            }
+            _ => {}
+        }
+    }
     Ok(())
 }
 

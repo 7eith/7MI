@@ -17,6 +17,7 @@ use crate::{
         artwork, lidarr::lidarr_client, metadata::metadata_client, musicbrainz::MbAlbum,
         subsonic_client,
     },
+    notifications,
     requests::{
         self, AVAILABLE, CANCELLED, FAILED, JOB_COLUMNS, LocalAlbums, PENDING, PROCESSING,
         QuotaStatus, REJECTED, REQUESTED, RequestJob, RequestSettings,
@@ -402,6 +403,18 @@ pub async fn create_request(
     let job = requests::find_job(&state, &job_id)
         .await?
         .ok_or_else(ApiError::internal)?;
+    if job.state == PENDING {
+        notifications::notify_admins(
+            &state.db,
+            "request_pending_approval",
+            &format!("New request: {}", job.title),
+            job.artist.as_deref(),
+            Some("/admin"),
+            Some(&format!("request:{}:pending_approval", job.id)),
+            Some(json!({ "request_id": job.id, "mbid": job.external_id })),
+        )
+        .await;
+    }
     Ok((
         StatusCode::CREATED,
         Json(json!({
@@ -643,6 +656,17 @@ pub async fn admin_request_action(
                 .execute(&state.db)
                 .await
                 .map_err(|error| ApiError::internal_from("validation demande", error))?;
+            notifications::notify_request_watchers(
+                &state.db,
+                &job.id,
+                "request_approved",
+                &format!("Request approved: {}", job.title),
+                job.artist.as_deref(),
+                Some("/requests"),
+                Some(&format!("request:{}:approved", job.id)),
+                Some(json!({ "request_id": job.id, "state": REQUESTED })),
+            )
+            .await;
             "request.approve"
         }
         "reject" => {
@@ -657,6 +681,17 @@ pub async fn admin_request_action(
             PROCESSING => return Err(already_downloading()),
             PENDING | REQUESTED | FAILED => {
                 requests::close_job(&state, &job, CANCELLED, Some(admin_id)).await?;
+                notifications::notify_request_watchers(
+                    &state.db,
+                    &job.id,
+                    "request_cancelled",
+                    &format!("Request cancelled: {}", job.title),
+                    job.artist.as_deref(),
+                    Some("/requests"),
+                    None,
+                    Some(json!({ "request_id": job.id, "state": CANCELLED })),
+                )
+                .await;
                 "request.cancel"
             }
             _ => {

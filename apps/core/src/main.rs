@@ -1,5 +1,6 @@
 use sevenmi_core::{
-    build_app, config::Config, db, integrations::navidrome, requests, state::AppState,
+    build_app, config::Config, db, imports, integrations::navidrome, notifications, requests,
+    state::AppState,
 };
 use tokio::net::TcpListener;
 use tracing_subscriber::{EnvFilter, fmt, layer::SubscriberExt, util::SubscriberInitExt};
@@ -21,11 +22,13 @@ async fn main() -> anyhow::Result<()> {
     }
 
     tokio::spawn(requests::run_worker(state.clone()));
+    tokio::spawn(imports::run_worker(state.clone()));
+    tokio::spawn(notifications::run_worker(state.clone()));
 
     let app = build_app(state);
 
     let listener = TcpListener::bind(addr).await?;
-    tracing::info!(%addr, %env, "7MI Core écoute (Phase 4)");
+    tracing::info!(%addr, %env, "7MI Core écoute (Phase 5)");
 
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal())

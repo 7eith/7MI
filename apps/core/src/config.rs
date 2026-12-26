@@ -45,6 +45,16 @@ pub struct Config {
     pub itunes_url: String,
     pub deezer_url: String,
     pub lrclib_url: String,
+    /// Dossier de dépôt (uploads + boîte surveillée) pour l'import vers la bibliothèque.
+    pub staging_dir: PathBuf,
+    /// Dossier musique partagé avec Navidrome (destination finale sans beets).
+    pub music_dir: Option<PathBuf>,
+    /// Exécutable beets optionnel pour taguer/ranger les fichiers importés.
+    pub beets_binary: Option<String>,
+    /// Configuration beets passée via `-c` quand elle est renseignée.
+    pub beets_config: Option<PathBuf>,
+    /// Taille maximale d'un fichier importé (Mo).
+    pub import_max_file_mb: u64,
 }
 
 impl Config {
@@ -134,6 +144,24 @@ impl Config {
             .to_string();
         let lrclib_url =
             string_env("LRCLIB_URL").unwrap_or_else(|| "https://lrclib.net".to_string());
+        let staging_dir = string_env("STAGING_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("data/staging"));
+        let music_dir = string_env("MUSIC_DIR")
+            .filter(|value| !value.trim().is_empty())
+            .map(PathBuf::from);
+        let beets_binary = string_env("BEETS_BINARY");
+        let beets_config = string_env("BEETS_CONFIG")
+            .filter(|value| !value.trim().is_empty())
+            .map(PathBuf::from);
+        let import_max_file_mb = parse_env::<u64>("IMPORT_MAX_FILE_MB", "500")?;
+        if import_max_file_mb == 0 || import_max_file_mb > 10_000 {
+            return Err(ConfigError::Invalid {
+                name: "IMPORT_MAX_FILE_MB",
+                value: import_max_file_mb.to_string(),
+                reason: "must be between 1 and 10000".to_string(),
+            });
+        }
 
         Ok(Self {
             env,
@@ -161,6 +189,11 @@ impl Config {
             itunes_url,
             deezer_url,
             lrclib_url,
+            staging_dir,
+            music_dir,
+            beets_binary,
+            beets_config,
+            import_max_file_mb,
         })
     }
 

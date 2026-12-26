@@ -31,6 +31,11 @@ services:
       ITUNES_URL: ${ITUNES_URL:-https://itunes.apple.com}
       DEEZER_URL: ${DEEZER_URL:-https://api.deezer.com}
       LRCLIB_URL: ${LRCLIB_URL:-https://lrclib.net}
+      STAGING_DIR: ${STAGING_DIR:-/data/staging}
+      MUSIC_DIR: ${MUSIC_DIR:-}
+      BEETS_BINARY: ${BEETS_BINARY:-}
+      BEETS_CONFIG: ${BEETS_CONFIG:-}
+      IMPORT_MAX_FILE_MB: ${IMPORT_MAX_FILE_MB:-500}
       WEB_DIST_DIR: /app/web
       RUST_LOG: ${RUST_LOG:-info,tower_http=debug}
     volumes:

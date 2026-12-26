@@ -33,6 +33,10 @@ pub struct Features {
     pub followed_artists: bool,
     pub pioneer_theme: bool,
     pub music_requests: bool,
+    pub notifications: bool,
+    pub offline_downloads: bool,
+    pub staging_import: bool,
+    pub navidrome_link: bool,
 }
 
 pub async fn get_config(State(state): State<AppState>) -> Result<Json<PublicConfig>, ApiError> {
@@ -42,7 +46,7 @@ pub async fn get_config(State(state): State<AppState>) -> Result<Json<PublicConf
         version: env!("CARGO_PKG_VERSION"),
         api_version: "v1",
         environment: state.config.env.clone(),
-        phase: 4,
+        phase: 5,
         setup_required,
         registration_enabled: state.config.registration_enabled,
         features: Features {
@@ -63,6 +67,10 @@ pub async fn get_config(State(state): State<AppState>) -> Result<Json<PublicConf
             pioneer_theme: true,
             music_requests: state.config.lidarr_url.is_some()
                 && state.config.lidarr_api_key.is_some(),
+            notifications: true,
+            offline_downloads: true,
+            staging_import: state.config.music_dir.is_some() || state.config.beets_binary.is_some(),
+            navidrome_link: false,
         },
     }))
 }

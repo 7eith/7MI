@@ -37,6 +37,8 @@ pub struct AppState {
     pub requests_lock: Arc<Mutex<()>>,
     /// Réveille le suivi des demandes sans attendre le prochain passage.
     pub requests_wake: Arc<Notify>,
+    /// Réveille la file d'import (upload ou dossier surveillé).
+    pub imports_wake: Arc<Notify>,
 }
 
 impl AppState {
@@ -64,6 +66,7 @@ impl AppState {
             ))),
             requests_lock: Arc::new(Mutex::new(())),
             requests_wake: Arc::new(Notify::new()),
+            imports_wake: Arc::new(Notify::new()),
         }
     }
 }

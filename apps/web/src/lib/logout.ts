@@ -3,6 +3,7 @@ import { useCallback } from 'react';
 
 import { api } from './api';
 import { clearUserCache } from './cache';
+import { purgeOfflineStorage } from './offline';
 
 export const PLAYER_CLEAR_EVENT = '7mi:player-clear';
 
@@ -45,6 +46,7 @@ export function useLogout(): () => Promise<void> {
     } finally {
       window.dispatchEvent(new CustomEvent(PLAYER_CLEAR_EVENT));
       await purgeLocalCaches();
+      await purgeOfflineStorage();
       clearUserCache(queryClient);
       queryClient.setQueryData(['auth', 'me'], null);
     }

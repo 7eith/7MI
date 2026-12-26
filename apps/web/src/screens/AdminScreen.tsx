@@ -6,6 +6,7 @@ import {
   CloudDownload,
   Copy,
   Database,
+  FolderInput,
   HardDrive,
   KeyRound,
   Loader2,
@@ -26,6 +27,7 @@ import {
 import { useEffect, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 
+import { AdminImports } from '../components/AdminImports';
 import { AdminRequests } from '../components/AdminRequests';
 import { EmptyBlock, ErrorBlock, LoadingBlock, PageHeader } from '../components/Feedback';
 import {
@@ -52,7 +54,7 @@ import { cn, formatBytes, formatDate, formatRelative, formatUptime, initials } f
 import { getLanguage, translate, useI18n } from '../lib/i18n';
 import type { MessageKey } from '../lib/i18n';
 
-type AdminTab = 'users' | 'requests' | 'sessions' | 'system' | 'audit';
+type AdminTab = 'users' | 'requests' | 'imports' | 'sessions' | 'system' | 'audit';
 
 type NoticeState = { variant: 'success' | 'error' | 'info'; text: string } | null;
 
@@ -961,6 +963,11 @@ const CONFIG_ROWS: Array<[key: string, labelKey: MessageKey]> = [
   ['musicbrainz_url', 'admin.system.config.musicbrainz_url'],
   ['musicbrainz_user_agent', 'admin.system.config.musicbrainz_user_agent'],
   ['lrclib_url', 'admin.system.config.lrclib_url'],
+  ['staging_dir', 'admin.system.config.staging_dir'],
+  ['music_dir', 'admin.system.config.music_dir'],
+  ['beets_configured', 'admin.system.config.beets_configured'],
+  ['beets_config_configured', 'admin.system.config.beets_config_configured'],
+  ['import_max_file_mb', 'admin.system.config.import_max_file_mb'],
 ];
 
 function renderConfigValue(value: unknown): string {
@@ -1379,6 +1386,7 @@ export function AdminScreen() {
   const tabs: Array<{ id: AdminTab; label: string; icon: typeof Users }> = [
     { id: 'users', label: t('admin.tab.users'), icon: Users },
     { id: 'requests', label: t('admin.tab.requests'), icon: CloudDownload },
+    { id: 'imports', label: t('admin.tab.imports'), icon: FolderInput },
     { id: 'sessions', label: t('admin.tab.sessions'), icon: Activity },
     { id: 'system', label: t('admin.tab.system'), icon: Server },
     { id: 'audit', label: t('admin.tab.audit'), icon: ScrollText },
@@ -1420,6 +1428,7 @@ export function AdminScreen() {
 
       {tab === 'users' ? <UsersTab /> : null}
       {tab === 'requests' ? <AdminRequests /> : null}
+      {tab === 'imports' ? <AdminImports /> : null}
       {tab === 'sessions' ? <SessionsTab /> : null}
       {tab === 'system' ? <SystemTab /> : null}
       {tab === 'audit' ? <AuditTab /> : null}

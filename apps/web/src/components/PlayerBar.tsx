@@ -64,7 +64,7 @@ export function PlayerBar() {
 
   if (!currentTrack) {
     return (
-      <footer className="shrink-0 border-t border-border bg-surface/95">
+      <footer className="pb-safe shrink-0 border-t border-border bg-surface/95">
         <div className="mx-auto flex h-[68px] max-w-[1600px] items-center gap-3 px-4 md:h-[84px] md:px-6">
           <div className="grid size-11 place-items-center rounded-xl border border-border bg-surface-2 text-faint">
             <Disc3 className="size-5" />
@@ -81,7 +81,7 @@ export function PlayerBar() {
   }
 
   return (
-    <footer className="shrink-0 border-t border-border bg-surface/95">
+    <footer className="pb-safe shrink-0 border-t border-border bg-surface/95">
       <div className="mx-auto max-w-[1600px] px-3 py-2.5 md:px-6 md:py-3">
         <div className="flex items-center gap-3 md:gap-5">
           {/* Infos piste */}
@@ -113,7 +113,7 @@ export function PlayerBar() {
               type="button"
               onClick={prev}
               aria-label={t('player.previous')}
-              className="grid size-9 place-items-center rounded-lg text-muted hover:text-text"
+              className="grid size-10 touch-manipulation place-items-center rounded-lg text-muted hover:text-text"
             >
               <SkipBack className="size-4 fill-current" />
             </button>
@@ -121,7 +121,7 @@ export function PlayerBar() {
               type="button"
               onClick={togglePlay}
               aria-label={isPlaying ? t('player.pause') : t('player.play')}
-              className="grid size-10 place-items-center rounded-full bg-accent text-black shadow-lg shadow-accent/20"
+              className="grid size-11 touch-manipulation place-items-center rounded-full bg-accent text-black shadow-lg shadow-accent/20"
             >
               {isPlaying ? (
                 <Pause className="size-4 fill-current" />
@@ -133,7 +133,7 @@ export function PlayerBar() {
               type="button"
               onClick={next}
               aria-label={t('player.next')}
-              className="grid size-9 place-items-center rounded-lg text-muted hover:text-text"
+              className="grid size-10 touch-manipulation place-items-center rounded-lg text-muted hover:text-text"
             >
               <SkipForward className="size-4 fill-current" />
             </button>
@@ -142,7 +142,7 @@ export function PlayerBar() {
               onClick={() => setLyricsOpen(true)}
               aria-label={t('player.lyrics')}
               title={t('player.lyrics')}
-              className="grid size-9 place-items-center rounded-lg text-muted hover:text-text"
+              className="grid size-10 touch-manipulation place-items-center rounded-lg text-muted hover:text-text"
             >
               <Captions className="size-4" />
             </button>
@@ -150,7 +150,7 @@ export function PlayerBar() {
               type="button"
               onClick={() => navigate('/queue')}
               aria-label={t('player.queueAria', { count: queue.length })}
-              className="relative grid size-9 place-items-center rounded-lg text-muted hover:text-text"
+              className="relative grid size-10 touch-manipulation place-items-center rounded-lg text-muted hover:text-text"
             >
               <ListMusic className="size-4" />
               {queue.length > 0 ? (

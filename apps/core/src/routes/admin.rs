@@ -732,6 +732,11 @@ struct SystemConfigView {
     musicbrainz_user_agent: String,
     coverart_url: String,
     lrclib_url: String,
+    staging_dir: String,
+    music_dir: Option<String>,
+    beets_configured: bool,
+    beets_config_configured: bool,
+    import_max_file_mb: u64,
 }
 
 pub async fn system(
@@ -825,7 +830,7 @@ pub async fn system(
         "version": env!("CARGO_PKG_VERSION"),
         "uptime_seconds": state.started_at.elapsed().as_secs(),
         "timestamp": now_unix(),
-        "phase": 4,
+        "phase": 5,
         "checks": {
             "database": if db_ok { "ok" } else { "error" },
             "navidrome": navidrome,
@@ -865,6 +870,11 @@ pub async fn system(
             musicbrainz_user_agent: config.musicbrainz_user_agent.clone(),
             coverart_url: config.coverart_url.clone(),
             lrclib_url: config.lrclib_url.clone(),
+            staging_dir: config.staging_dir.display().to_string(),
+            music_dir: config.music_dir.as_ref().map(|path| path.display().to_string()),
+            beets_configured: config.beets_binary.is_some(),
+            beets_config_configured: config.beets_config.is_some(),
+            import_max_file_mb: config.import_max_file_mb,
         },
     })))
 }

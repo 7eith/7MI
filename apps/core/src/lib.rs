@@ -4,9 +4,11 @@ pub mod config;
 pub mod crypto;
 pub mod db;
 pub mod error;
+pub mod imports;
 pub mod integrations;
 pub mod lyrics;
 pub mod mixes;
+pub mod notifications;
 pub mod rate_limit;
 pub mod requests;
 pub mod routes;
@@ -89,6 +91,24 @@ pub fn build_app(state: AppState) -> Router {
             "/preferences",
             get(routes::preferences::get_preferences).put(routes::preferences::put_preference),
         )
+        .route(
+            "/notifications",
+            get(routes::notifications::list).delete(routes::notifications::clear),
+        )
+        .route(
+            "/notifications/read-all",
+            post(routes::notifications::mark_all_read),
+        )
+        .route(
+            "/notifications/{id}/read",
+            post(routes::notifications::mark_read),
+        )
+        .route("/notifications/{id}", delete(routes::notifications::delete))
+        .route("/admin/imports", get(routes::imports::list))
+        .route("/admin/imports/upload", post(routes::imports::upload))
+        .route("/admin/imports/scan", post(routes::imports::scan))
+        .route("/admin/imports/{id}/retry", post(routes::imports::retry))
+        .route("/admin/imports/{id}", delete(routes::imports::delete))
         .route(
             "/requests",
             get(routes::requests::list_requests).post(routes::requests::create_request),

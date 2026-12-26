@@ -6,9 +6,22 @@ Personal music client (**Navidrome / OpenSubsonic**) — **React PWA + Tauri 2 +
 
 ---
 
-## Status: Phase 4 complete ✅ — Music requests
+## Status: Phase 5 complete ✅ — Comfort and full offline
 
-Phases 1 (multi-user MVP + admin), 2 (listening quality) and 3 (Spotify-like + 2DIN Pioneer theme) are complete; Phase 4 adds music requests.
+Phases 1 (multi-user MVP + admin), 2 (listening quality), 3 (Spotify-like + 2DIN Pioneer theme) and 4 (music requests) are complete; Phase 5 adds comfort, offline support, import and in-app notifications. Devices / remote control and the optional per-user "Navidrome link" mode were deferred to later by decision on 2026-12-26.
+
+| Phase 5 item | Status |
+|---|---|
+| **Full offline**: library GET responses cached per user in IndexedDB; cached config/user let the Tauri embedded SPA boot offline; **Downloads** tab + download button store track blobs locally and the player plays them as `blob:` URLs; favorites/ratings/scrobbles made offline are queued and replayed when Core is reachable; logout/401 purges all local data | ✅ |
+| **Devices / remote control**: deferred to a later phase (rolled back by decision on 2026-12-26; design kept in `ARCHITECTURE.md` §6.14) | ⏭️ |
+| **Staging/beets import**: Admin → Import tab (drag & drop upload, watch folder scan, job queue, retry/delete), `STAGING_DIR` uploads + `inbox/`, audio signature verification, optional beets (`BEETS_BINARY`/`BEETS_CONFIG`), atomic move into `MUSIC_DIR`, Navidrome scan, audit + notifications | ✅ |
+| **In-app notification center**: bell + unread badge + panel; notifications for request lifecycle (approval, download, available, failed, declined, cancelled), followed-artist releases (deduplicated, periodic worker) and import results; per-user read/delete/clear | ✅ |
+| **Notifications/updates scope**: native/push notifications and the Tauri updater were deferred by decision on 2026-12-26 | ⏭️ |
+| **Mobile/touch + WebKitGTK**: safe-area padding, ≥ 44 px touch controls, touch-action polish; CI job `desktop-linux` compiles the Tauri crate against WebKitGTK 4.1; manual checklist in [`docs/webkitgtk-checklist.md`](./docs/webkitgtk-checklist.md) | ✅ |
+| **Navidrome link**: optional per-user mode deferred | ⏭️ |
+| Core tests: **80 passing** (unit tests + integration suites for Phases 1 to 5) | ✅ |
+
+### Phase 4 — Music requests ✅
 
 | Phase 4 item | Status |
 |---|---|
@@ -29,9 +42,7 @@ Phase 4 was tested against a simulated Lidarr built from its public API and sour
 | **Pioneer animations** from `youxufkhan/carozerra` (MIT): TypeScript `.lkd` decoder (`zLKD → gzip → tar → BMP`), 256×64 `OelDisplay` canvas at ~16.7 fps, nearest-neighbor + scanlines, pause on reduced motion/offscreen/ECO, `PULSE` via Web Audio `AnalyserNode`, 5 lightweight clips loaded on demand (active + neighbor) and cached in IndexedDB/service worker, `THIRD-PARTY-NOTICES.md` | ✅ |
 | **Car mode** (`/car`): standalone full-screen faceplate, large touch controls (≥ 48 px), landscape 800×480/1024×600, presets, seek, volume, clock, network/quality indicators, OEL clip cycling | ✅ |
 | **Performance + bundle budget**: lazy-loaded screens, player progress split into a dedicated context (list ticks no longer re-render lists), analyser node in the existing Web Audio graph, lazy/async artwork, `content-visibility` rows, gzip budget script (`pnpm --filter @7mi/web budget`) | ✅ |
-| Core tests: **72 passing** (unit tests + integration suites for Phases 1 to 4) | ✅ |
-
-Next step: **Phase 5** — Comfort and full offline.
+| Core tests: **72 passing** at the end of Phase 4 | ✅ |
 
 ---
 
@@ -207,10 +218,13 @@ moon run infra:down
 - **Queue** — jump to track, remove from queue, clear queue.
 - **Player** — persistent bottom bar (desktop + mobile), play/pause, previous/next, seek, volume, current track link, favorite/add-to-playlist, lyrics button. Dual decks with gapless handoff/crossfade, ReplayGain, 10-band EQ, Media Session, keyboard shortcuts and scrobbling (`now playing` + `min(duration × 0.5, 240 s)`).
 - **Lyrics** — modal panel with synced auto-scroll, click-to-seek, unsynced fallback, source badge (Navidrome/LRCLIB), cached by the service worker.
-- **PWA offline** — service worker caches app shell, artwork (500 entries / 30 days), lyrics (200 / 7 days) and preloads the next 3 tracks into a Range-aware audio cache (12 / 24 h); logout purges user caches while keeping the app-shell precache.
+- **PWA offline** — service worker caches app shell, artwork (500 entries / 30 days), lyrics (200 / 7 days) and preloads the next 3 tracks into a Range-aware audio cache (12 / 24 h); logout purges user caches while keeping the app-shell precache. Library API responses are cached per user in IndexedDB; explicit downloads (Library → Downloads or the download button on tracks) store full audio blobs per user and play via `blob:` URLs; favorites, ratings and scrobbles issued offline are queued and replayed automatically when Core is reachable; an offline banner shows pending changes and a manual "Sync now" action.
+- **Notifications** — bell with unread count in the top bar: request lifecycle (pending approval for admins, approved, downloading, available, failed, declined, cancelled), new releases from followed artists (deduplicated, checked periodically) and import results; mark read, mark all read, delete/clear.
+- **Admin import** — Admin → Import: drag & drop or select audio files (streamed upload with size limit), watch folder `STAGING_DIR/inbox`, retry/delete jobs, staging/music/beets configuration summary; files are verified (extension + magic signature), processed by beets when `BEETS_BINARY` is set, otherwise atomically moved to `MUSIC_DIR/7MI Import/`, then a Navidrome scan is triggered.
+- **Offline-ready Tauri shell** — cached `/api/config` and user profile let the embedded SPA open without Core; downloads, library cache and queued mutations work the same as in the PWA (IndexedDB); WebKitGTK build checked in GitHub Actions and manual checklist in `docs/webkitgtk-checklist.md`.
 - **Account** — profile, role, last login, recent listening history, change password, logout.
 - **Settings** — playback quality (`original`, `320`, `192`, `128` kbps), automatic scrobbling, crossfade, ReplayGain, 10-band EQ, language, and the **2DIN appearance panel** (Studio/Pioneer theme, 15 tints, OEL clip, FULL/ECO, PULSE, animations, DIM), stored per user in `user_preferences`.
-- **Admin** (role `admin` only, server-enforced via `AdminUser`) — Users (search/filter, create with generated password, edit, reset password, revoke sessions, activate/deactivate, soft delete), Sessions, System (health checks, stats, cache clear, Navidrome scan, read-only masked config), Audit log with pagination.
+- **Admin** (role `admin` only, server-enforced via `AdminUser`) — Users (search/filter, create with generated password, edit, reset password, revoke sessions, activate/deactivate, soft delete), Requests, Import (upload/watch folder/jobs/retry/delete), Sessions, System (health checks, stats, cache clear, Navidrome scan, read-only masked config), Audit log with pagination.
 - **PWA** — manifest, icons 192/512, generated service worker (`vite-plugin-pwa`), dark amber theme, responsive mobile drawer + bottom player.
 
 ---
@@ -241,7 +255,8 @@ moon run infra:down
 │   │   │   ├── 0001_init.sql
 │   │   │   ├── 0002_phase1.sql
 │   │   │   ├── 0003_phase3.sql
-│   │   │   └── 0004_phase4.sql
+│   │   │   ├── 0004_phase4.sql
+│   │   │   └── 0005_phase5.sql
 │   │   ├── src/
 │   │   │   ├── main.rs        # bootstrap, Navidrome service account, graceful shutdown
 │   │   │   ├── lib.rs         # build_app, CSP/CSRF/CORS, static SPA
@@ -254,13 +269,15 @@ moon run infra:down
 │   │   │   ├── mixes.rs       # daily mixes, discover weekly, daylist, radio
 │   │   │   ├── requests.rs    # request settings, quotas, Lidarr sync worker
 │   │   │   ├── lyrics.rs      # OpenSubsonic + LRCLIB lyrics + cache
+│   │   │   ├── imports.rs     # staging upload/watch folder, verification, beets, atomic move worker
+│   │   │   ├── notifications.rs # in-app notifications + followed-release worker
 │   │   │   ├── db.rs / error.rs / state.rs
 │   │   │   ├── integrations/
 │   │   │   │   ├── mod.rs
 │   │   │   │   ├── navidrome.rs   # OpenSubsonic client + normalized models + bootstrap
 │   │   │   │   ├── musicbrainz.rs # release-group lookup/search, 1 req/s, 15 min cache
 │   │   │   │   └── lidarr.rs      # Lidarr API client
-│   │   │   └── routes/        # auth, setup, music, mixes, follows, requests, favorites, playlists, preferences, admin, health, config
+│   │   │   └── routes/        # auth, setup, music, mixes, follows, requests, favorites, playlists, preferences, notifications, imports, admin, health, config
 │   │   └── tests/
 │   │       ├── api.rs         # health, config, CORS, headers, 404
 │   │       ├── auth.rs        # setup, login, Bearer/Tauri, password change, admin CRUD
@@ -268,6 +285,7 @@ moon run infra:down
 │   │       ├── navidrome.rs   # mock Navidrome: proxy, cache, stream Range, service account
 │   │       ├── phase3.rs      # FTS filters/fuzzy/isolation, mixes cache/isolation, follows/MusicBrainz
 │   │       ├── phase4.rs      # requests end to end with mock MusicBrainz/Lidarr/Navidrome
+│   │       ├── phase5.rs      # notifications, imports, followed releases
 │   │       └── common/mod.rs
 │   └── web/                   # React/Vite PWA
 │       ├── moon.yml
@@ -285,6 +303,8 @@ moon run infra:down
 │       │   │   ├── logout.ts      # session revocation + local purge
 │       │   │   ├── player.tsx     # dual-deck Web Audio player, ReplayGain/EQ, analyser, split progress context
 │       │   │   ├── native.ts      # Tauri OS-keychain token adapter (web no-op)
+│       │   │   ├── offline.ts     # IndexedDB cache, downloads, mutation queue, session cache
+│       │   │   ├── offline-context.tsx # sync loop, download manager, connectivity state
 │       │   │   ├── preferences.tsx
 │       │   │   └── format.ts
 │       │   ├── screens/       # Auth, Home, Search, Library, Album, Artist, Favorites, Playlists, Playlist, Queue, Account, Settings, Car, Admin
@@ -295,6 +315,8 @@ moon run infra:down
 │   ├── README.md
 │   └── src-tauri/             # tauri.conf.json, capabilities, Rust keychain commands
 ├── docker/                    # Dockerfile, compose.yaml, Caddyfile, moon.yml
+├── docs/
+│   └── webkitgtk-checklist.md # Manual WebKitGTK / Tauri Linux test checklist
 ├── ARCHITECTURE.md
 └── README.md
 ```
@@ -368,6 +390,17 @@ States: `pending_approval`, `requested`, `processing`, `available`, `failed`, `r
 | DELETE | `/api/playlists/{id}` | Delete owned playlist |
 | GET / PUT | `/api/preferences` | `{preferences}` / upsert `{key, value}` |
 
+### Notifications & offline (Phase 5)
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/api/notifications?limit=&offset=&unread=` | Current user's notifications `{notifications, unread_count, total, limit, offset}` |
+| POST | `/api/notifications/{id}/read` | Mark one notification read (404 for another user's notification) |
+| POST | `/api/notifications/read-all` | Mark all as read |
+| DELETE | `/api/notifications/{id}` / `/api/notifications` | Delete one / clear all |
+
+Offline behavior is client-side: GET responses are cached per user in IndexedDB and served when Core is unreachable; downloaded tracks are stored as blobs and played via `blob:` URLs; `POST /api/favorites`, `POST /api/rating` and `POST /api/scrobble` are queued in IndexedDB and replayed on reconnect. Other mutations fail gracefully with an error.
+
 ### Admin (`AdminUser` extractor — role `admin` required)
 
 | Method | Path | Description |
@@ -388,6 +421,11 @@ States: `pending_approval`, `requested`, `processing`, `available`, `failed`, `r
 | POST | `/api/admin/search/reindex` | Rebuild the local FTS5 index (artists, albums, tracks) from Navidrome; audit `search.reindex` |
 | GET | `/api/admin/search/status` | Index statistics (`items`, `artists`, `albums`, `tracks`, `indexed`, `updated_at`) |
 | GET | `/api/admin/audit?limit=&offset=` | Audit log entries |
+| GET | `/api/admin/imports` | Import jobs, per-state summary, staging/inbox/music dirs, beets & max size config |
+| POST | `/api/admin/imports/upload?filename=` | Raw audio body streamed to `STAGING_DIR/uploads/<job>/file` then queued (size limit `IMPORT_MAX_FILE_MB`) |
+| POST | `/api/admin/imports/scan` | Scan `STAGING_DIR/inbox` for new audio files and queue them |
+| POST | `/api/admin/imports/{id}/retry` | Re-queue a failed import |
+| DELETE | `/api/admin/imports/{id}` | Delete an import record (409 while processing) |
 
 Guarantees enforced server-side: last active admin cannot be demoted/deactivated/deleted; admins cannot deactivate/delete themselves; temporary passwords are shown once and never logged in audit details; secrets are never returned by the admin API.
 
@@ -422,6 +460,11 @@ See [`.env.example`](./.env.example). Key variables:
 | `ITUNES_URL` | `https://itunes.apple.com` | iTunes Search API base — cover fallback (up to 2000 px), no key |
 | `DEEZER_URL` | `https://api.deezer.com` | Deezer API base — cover fallback (1000 px), no key |
 | `LRCLIB_URL` | `https://lrclib.net` | Lyrics fallback URL |
+| `STAGING_DIR` | `data/staging` | Staging directory for import uploads and the `inbox/` watch folder (created automatically) |
+| `MUSIC_DIR` | — | Shared music folder (the one Navidrome reads); destination of the built-in atomic move |
+| `BEETS_BINARY` | — | Optional beets executable; when set, imports are handled by `beets import --quiet [--config] <file>` instead of the built-in move |
+| `BEETS_CONFIG` | — | Optional beets config file passed with `-c` (its `directory` should match `MUSIC_DIR`) |
+| `IMPORT_MAX_FILE_MB` | `500` | Maximum size of one uploaded audio file (1–10000 MB) |
 | `WEB_DIST_DIR` | — | When set, Core serves the SPA (`index.html` fallback) |
 | `RUST_LOG` | `info,tower_http=debug` | Log filter |
 | `VITE_API_BASE_URL` | empty | Web API base URL (empty = same origin / Vite proxy) |
@@ -452,10 +495,13 @@ See [`.env.example`](./.env.example). Key variables:
 - Remote album search and album metadata go through Lidarr's metadata proxy when Lidarr is configured, with MusicBrainz as fallback (up to 6 retries, one second apart, if MusicBrainz is "busy"). Followed-artist discographies still come from MusicBrainz because Lidarr's API does not expose artist release lists. Disk caches are served immediately when expired and refreshed in the background (search 15 min, artist releases 6 h, album by MBID 30 days), so a provider outage does not block requests once cached. Old 250 px cover cache entries are ignored; run Administration → System → Clear cache if you want to reclaim their disk space.
 - The FTS5 index is built on demand from the admin System tab (`POST /api/admin/search/reindex`); until then `/api/search` keeps using Navidrome `search3`. Re-run reindex after significant library scans.
 - Mixes need either the FTS5 index or a reachable Navidrome service account (they fall back to `getRandomSongs`); an empty library returns no mixes. Mixes are cached per user/date/week, so `POST /api/mixes/refresh` or the next day/week picks up new history.
-- The Tauri scaffold (`apps/desktop`) is provided but was not compiled in the original WSL environment (no WebKitGTK / Tauri toolchain). Native MPRIS/global shortcuts/tray and full offline library downloads are Phase 5.
+- The Tauri desktop crate is compiled on Linux against WebKitGTK 4.1 in CI (`desktop-linux` job) and has a manual checklist in `docs/webkitgtk-checklist.md`; native MPRIS/global shortcuts/tray and the Tauri updater were not part of Phase 5 (updater and native notifications deferred).
 - In `tauri dev` the provisional Vite origin (`http://localhost:5173`) is not a Tauri origin, so the Core returns a cookie; build the SPA with `VITE_API_BASE_URL` for the full Bearer/keychain flow under `tauri://localhost`.
 - Crossfade is a linear gain ramp between decks (no beat matching); ReplayGain relies on `replayGain` tags exposed by Navidrome/OpenSubsonic and falls back to unity gain when absent.
-- Offline next-track audio caching stores full streams fetched by the service worker (limited to 12 entries / 24 h); explicit per-track downloads to OPFS/native filesystem are Phase 5.
+- Offline downloads, library cache and queued mutations are stored in IndexedDB per user in both the PWA and Tauri (not in native filesystem/OPFS); logout or 401 purges the database. Blob URLs are regenerated per session. Only favorites, ratings and scrobbles are queued offline; playlists, requests and preferences fail gracefully when Core is unreachable.
+- Import with beets requires `MUSIC_DIR`/beets config aligned with Navidrome's music folder; without beets, files are moved to `MUSIC_DIR/7MI Import/` without retagging. The beets invocation was tested via a configurable command path, not against a real beets installation in CI.
+- The optional per-user "Navidrome link" mode is deferred (no per-user Navidrome credentials or sync yet).
+- Devices / remote control (WebSocket hub, remote commands, playback transfer, `/devices` screen) was rolled back from Phase 5 and remains to be implemented later; the WebSocket proxy route in Caddy and the Vite proxy config were removed as well.
 - Playlist reorder is done via full ordered `track_ids` replacement; duplicates and unavailable tracks are handled conservatively.
 - The 2DIN OEL clips are decoded on demand (256×64 canvas, ~16.7 fps); custom `.lkd` import via drag & drop is not exposed yet (decoder enforces a 4 MB size limit for future import). PULSE uses the existing Web Audio graph, so bars appear once playback has started the audio context.
 - Docker image build not exercised in the original WSL environment (Docker Desktop disabled).

@@ -7,6 +7,7 @@ import { api } from '../lib/api';
 import { cn } from '../lib/format';
 import { useI18n } from '../lib/i18n';
 import { useRouter } from '../lib/router';
+import { NotificationsBell } from './NotificationsBell';
 
 export function Topbar({ onOpenNav }: { onOpenNav: () => void }) {
   const { t } = useI18n();
@@ -49,7 +50,7 @@ export function Topbar({ onOpenNav }: { onOpenNav: () => void }) {
         type="button"
         onClick={onOpenNav}
         aria-label={t('topbar.openNav')}
-        className="grid size-9 shrink-0 place-items-center rounded-xl border border-border bg-surface text-muted transition-colors hover:text-text md:hidden"
+        className="grid size-10 shrink-0 touch-manipulation place-items-center rounded-xl border border-border bg-surface text-muted transition-colors hover:text-text md:hidden"
       >
         <Menu className="size-4" />
       </button>
@@ -85,9 +86,11 @@ export function Topbar({ onOpenNav }: { onOpenNav: () => void }) {
       </form>
 
       <div className="ml-auto flex shrink-0 items-center gap-2">
+        <NotificationsBell />
+
         <span
           className={cn(
-            'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1.5 font-mono text-[10px] tracking-wide sm:gap-2 sm:px-3 sm:text-[11px]',
+            'hidden items-center gap-1.5 rounded-full border px-2.5 py-1.5 font-mono text-[10px] tracking-wide sm:inline-flex sm:gap-2 sm:px-3 sm:text-[11px]',
             error
               ? 'border-danger/30 bg-danger/10 text-danger'
               : healthy
@@ -105,7 +108,7 @@ export function Topbar({ onOpenNav }: { onOpenNav: () => void }) {
           }
         >
           {error ? <WifiOff className="size-3.5" /> : <Wifi className="size-3.5" />}
-          <span className="hidden sm:inline">{label}</span>
+          <span className="hidden lg:inline">{label}</span>
         </span>
 
         <button
@@ -114,7 +117,7 @@ export function Topbar({ onOpenNav }: { onOpenNav: () => void }) {
           disabled={loading}
           aria-label={t('topbar.refreshCore')}
           title={t('topbar.refreshCore')}
-          className="grid size-9 place-items-center rounded-xl border border-border bg-surface text-muted transition-colors hover:border-border-strong hover:text-text disabled:opacity-50"
+          className="grid size-10 place-items-center rounded-xl border border-border bg-surface text-muted transition-colors hover:border-border-strong hover:text-text disabled:opacity-50 md:size-9"
         >
           <RefreshCw className={cn('size-4', loading && 'animate-spin')} />
         </button>

@@ -3,7 +3,9 @@ import type { ReactNode } from 'react';
 
 import { api, mediaUrl, prefetchMedia } from './api';
 import type { Track } from './api';
+import { useAuthUser } from './auth';
 import { isTauri } from './native';
+import { getDownloadedObjectUrl } from './offline';
 import { PLAYER_CLEAR_EVENT } from './logout';
 import {
   EQ_FREQUENCIES,
@@ -157,6 +159,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const scrobbledTrackRef = useRef<string | null>(null);
   const nowPlayingRef = useRef<string | null>(null);
 
+  const user = useAuthUser();
   const { preferences } = usePreferences();
   const quality = readPlaybackQuality(preferences);
   const scrobbleEnabled = readScrobbleEnabled(preferences);
@@ -621,11 +624,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     }
   }, [currentTrack?.id]);
 
-  // Chargement de la piste active, préchargement de la suivante, lecture/pause.
+  // Chargement de la piste active (locale si téléchargée), préchargement de la suivante.
   useEffect(() => {
     const els = deckElements();
     if (!els[0] || !els[1]) return;
     const engine = engineRef.current ?? ensureEngine();
+    let cancelled = false;
 
     if (!currentTrack) {
       activeDeckRef.current = 0;
@@ -643,50 +647,65 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     activeDeckRef.current = activeIndex;
     const active = els[activeIndex]!;
     const inactive = els[inactiveIndex]!;
-
-    const key = trackKey(currentTrack, quality);
-    if (active.dataset.trackKey !== key) {
-      active.dataset.trackKey = key;
-      active.src = mediaUrl(streamPath(currentTrack, quality)) ?? '';
-      active.load();
-      try {
-        active.currentTime = 0;
-      } catch {
-        // ignorer
-      }
-    }
-    if (engine) {
-      rampGain(engine, activeIndex, 1, 0);
-      applyReplayGainToDeck(engine, activeIndex, currentTrack, replayGainModeRef.current);
-    }
-
-    if (isPlaying) {
-      void engine?.ctx.resume();
-      void active.play().catch((error: unknown) => {
-        if (!(error instanceof DOMException && error.name === 'AbortError')) {
-          setIsPlaying(false);
-        }
-      });
-    } else {
-      active.pause();
-    }
-
+    const track = currentTrack;
     const nextTrack = queue[currentIndex + 1];
-    if (nextTrack) {
-      const nextKey = trackKey(nextTrack, quality);
-      if (inactive.dataset.trackKey !== nextKey) {
-        inactive.pause();
-        inactive.dataset.trackKey = nextKey;
-        inactive.src = mediaUrl(streamPath(nextTrack, quality)) ?? '';
-        inactive.preload = 'auto';
-        inactive.load();
+
+    const loadActive = async () => {
+      const key = trackKey(track, quality);
+      if (active.dataset.trackKey !== key) {
+        const localUrl = await getDownloadedObjectUrl(user.id, track.id);
+        if (cancelled) return;
+        active.dataset.trackKey = key;
+        active.src = localUrl ?? mediaUrl(streamPath(track, quality)) ?? '';
+        active.load();
+        try {
+          active.currentTime = 0;
+        } catch {
+          // ignorer
+        }
       }
+      if (cancelled) return;
+      if (engine) {
+        rampGain(engine, activeIndex, 1, 0);
+        applyReplayGainToDeck(engine, activeIndex, track, replayGainModeRef.current);
+      }
+      if (isPlaying) {
+        void engine?.ctx.resume();
+        void active.play().catch((error: unknown) => {
+          if (!(error instanceof DOMException && error.name === 'AbortError')) {
+            setIsPlaying(false);
+          }
+        });
+      } else {
+        active.pause();
+      }
+    };
+    void loadActive();
+
+    const loadNext = async () => {
+      if (!nextTrack) {
+        unloadDeck(inactive);
+        return;
+      }
+      const nextKey = trackKey(nextTrack, quality);
+      if (inactive.dataset.trackKey === nextKey) {
+        if (engine) {
+          applyReplayGainToDeck(engine, inactiveIndex, nextTrack, replayGainModeRef.current);
+        }
+        return;
+      }
+      const localUrl = await getDownloadedObjectUrl(user.id, nextTrack.id);
+      if (cancelled) return;
+      inactive.pause();
+      inactive.dataset.trackKey = nextKey;
+      inactive.src = localUrl ?? mediaUrl(streamPath(nextTrack, quality)) ?? '';
+      inactive.preload = 'auto';
+      inactive.load();
       if (engine) {
         applyReplayGainToDeck(engine, inactiveIndex, nextTrack, replayGainModeRef.current);
       }
-    } else {
-      unloadDeck(inactive);
-    }
+    };
+    void loadNext();
 
     // Précharge les 2-3 pistes suivantes dans le Cache Storage du service worker (PWA).
     if (isPlaying && !isTauri && 'serviceWorker' in navigator) {
@@ -695,7 +714,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         if (upcoming) prefetchMedia(streamPath(upcoming, quality));
       }
     }
-  }, [currentTrack?.id, currentIndex, isPlaying, quality, queue, deckElements, ensureEngine]);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [currentTrack?.id, currentIndex, isPlaying, quality, queue, deckElements, ensureEngine, user.id]);
 
   // Annonce « now playing » à Navidrome (submission=false).
   useEffect(() => {

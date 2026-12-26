@@ -1,7 +1,7 @@
 # 7MI — Navidrome Music Client (PWA + Tauri + Rust/Axum Core)
 
 > Design document — December 25, 2026  
-> Status: Phase 3 complete ✅ — Phases 0–2 archived in §12.
+> Status: Phase 5 complete ✅ (devices/remote control and optional Navidrome link deferred) — Phases 0–4 archived in §12.
 
 ---
 
@@ -37,6 +37,11 @@ Build a personal **music client**, in the spirit of Spotify/Monochrome, with:
 | 2026-12-25 | **Music requests via Lidarr + MusicBrainz** | Upstream Seerr does not handle music; Lidarr is the right tool |
 | 2026-12-25 | **No full Monochrome fork** | Inspiring UI (Apache-2.0), but Tidal backend is not self-hostable and vanilla JS code is tightly coupled |
 | 2026-12-25 | **No Monochrome → C411 pipeline** | Unauthorized ripping/redistribution; see the "Legal boundaries" section |
+| 2026-12-26 | **Phase 5 offline uses IndexedDB per user** | Works identically in the PWA and the Tauri embedded SPA (library cache, downloaded track blobs, queued mutations); logout purges everything |
+| 2026-12-26 | **Import: admin upload + watch folder + optional beets** | `STAGING_DIR` holds uploads and `inbox/`; `BEETS_BINARY` (with optional `BEETS_CONFIG`) runs beets, otherwise the Core verifies the file and atomically moves it into `MUSIC_DIR` |
+| 2026-12-26 | **Notifications: in-app center only** | Native/push notifications and the Tauri updater are deferred |
+| 2026-12-26 | **Optional Navidrome link deferred** | Not implemented in Phase 5; can be added later per §6.5 |
+| 2026-12-26 | **Devices / remote control deferred** | Rolled back from Phase 5 to be implemented later; design kept in §6.14 |
 
 **Confirmed stack:**
 
@@ -318,6 +323,11 @@ All upstream URLs come from server configuration, **never** from a client-suppli
 | `COVERART_URL` | `https://coverartarchive.org` | Covers of remote albums |
 | `MUSICBRAINZ_USER_AGENT` | `7MI/0.1 (contact@example.com)` | Required User-Agent |
 | `LRCLIB_URL` | `https://lrclib.net` | Lyrics fallback |
+| `STAGING_DIR` | `data/staging` | Import staging (uploads + `inbox/` watch folder) |
+| `MUSIC_DIR` | — | Shared music folder (Navidrome) for the built-in atomic move |
+| `BEETS_BINARY` | — | Optional beets CLI (when set, files are imported/tagged by beets) |
+| `BEETS_CONFIG` | — | Optional beets config passed with `-c` |
+| `IMPORT_MAX_FILE_MB` | `500` | Max uploaded audio file size (1–10000 MB) |
 | `RUST_LOG` | `info,tower_http=debug` | Logs |
 
 Secrets must never be committed. Use a local, unversioned `.env` or Docker/SOPS secrets.
@@ -461,6 +471,10 @@ Rules:
 | GET | `/api/history` | User listening history |
 | GET | `/api/preferences` | Synced preferences |
 | PUT | `/api/preferences` | Update preferences |
+| GET | `/api/notifications` | In-app notifications (`unread=`, pagination) + unread count |
+| POST | `/api/notifications/{id}/read` | Mark one notification as read |
+| POST | `/api/notifications/read-all` | Mark all as read |
+| DELETE | `/api/notifications/{id}` / `/api/notifications` | Delete one / clear all |
 | GET | `/api/requests/search` | Search missing albums (MusicBrainz/Lidarr) |
 | POST | `/api/requests` | Request an album (Lidarr) |
 | GET | `/api/requests` | User requests |
@@ -484,6 +498,11 @@ Rules:
 | POST | `/api/admin/cache/clear` | Clear artwork/lyrics cache (admin) |
 | POST | `/api/admin/scan` | Trigger a Navidrome scan (admin, if admin account) |
 | GET | `/api/admin/audit` | Audit log (admin) |
+| GET | `/api/admin/imports` | Import jobs, summary, staging/music/beets config |
+| POST | `/api/admin/imports/upload?filename=` | Stream an audio file into `STAGING_DIR/uploads` and queue it |
+| POST | `/api/admin/imports/scan` | Scan `STAGING_DIR/inbox` and queue new audio files |
+| POST | `/api/admin/imports/{id}/retry` | Retry a failed import |
+| DELETE | `/api/admin/imports/{id}` | Delete an import record (not while processing) |
 
 Uniform error format:
 
@@ -598,6 +617,7 @@ CREATE INDEX idx_mixes_user_date ON mixes(user_id, for_date);
 
 -- request_jobs (one per album, UNIQUE(kind, external_id)) and request_watchers (one per requester):
 -- see apps/core/migrations/0004_phase4.sql
+-- Phase 5: import_jobs + notifications (0005_phase5.sql).
 
 CREATE TABLE devices (
     id           TEXT PRIMARY KEY,
@@ -747,7 +767,7 @@ failed      -> error, retry possible
 
 - External frontends like SeerrNG/Shufflerr/Lidseeker are not needed: the Core and the client are enough. They can serve as inspiration if needed.
 
-### 6.14 Devices / WebSocket (V3)
+### 6.14 Devices / WebSocket (V3 — deferred from Phase 5)
 
 - One listening session per user, multiple devices.
 - The Core keeps state per device: track, position, volume, queue, timestamp.
@@ -1084,7 +1104,7 @@ Native features with web fallbacks:
   - app shell and UI load offline;
   - library data cached in IndexedDB (per user);
   - tracks downloaded into the app data directory;
-  - session: token is cached; if the Core is unreachable, allow playing cached content (read-only mode); mutations (favorites, scrobble, requests) are queued or fail gracefully — to be defined in Phase 5.
+  - session: token is cached; if the Core is unreachable, the cached user/config open the SPA in offline read-only mode; GET library data comes from IndexedDB; downloads play from local blobs; favorites, ratings and scrobbles are queued in IndexedDB and replayed when the Core returns; other mutations (requests, playlist edits) fail gracefully with an error.
 - **Updates**: since the frontend is embedded, any UI change requires a new Tauri release (updater). No instant updates like Option A.
 - **Tauri security**: tailored CSP, minimal capabilities, explicitly allowed plugins; the keychain token is only accessible to the app.
 - **Multi-user**: one token per user; when switching accounts, delete the previous token from the keychain, purge IndexedDB/Cache Storage (or user namespaces), close WebSockets.
@@ -1368,14 +1388,14 @@ services:
 - [x] Admin interface: request queue, retry, Lidarr connection test.
 - [x] Import → Navidrome scan → album available.
 
-### Phase 5 — Comfort and full offline
+### Phase 5 — Comfort and full offline ✅ (devices/remote control and Navidrome link deferred)
 
-- [ ] Full Tauri offline: library cache, downloads, mutation queue.
-- [ ] Devices / remote control.
-- [ ] Staging/beets import.
-- [ ] Notifications, updates.
-- [ ] Mobile/touch, WebKitGTK tests.
-- [ ] Optional per-user "Navidrome link" mode.
+- [x] Full Tauri offline: library cache (IndexedDB per user), track downloads (blobs + local playback), mutation queue (favorites, ratings, scrobbles) replayed on reconnect, offline startup from cached config/user.
+- [ ] Devices / remote control (deferred by decision on 2026-12-26): `/api/devices/ws` hub, state/heartbeat sync, remote commands, playback transfer, `/devices` screen.
+- [x] Staging/beets import: admin upload (raw stream, size limit), `STAGING_DIR/inbox` watch folder, signature verification, optional beets (`BEETS_BINARY`/`BEETS_CONFIG`), atomic move into `MUSIC_DIR`, Navidrome scan, job log + audit + notifications.
+- [x] In-app notification center (requests, followed-artist releases, imports). Native notifications and the Tauri updater were deferred by decision on 2026-12-26.
+- [x] Mobile/touch polish (safe areas, larger touch targets, bottom player layout) + Linux CI job compiling the Tauri crate against WebKitGTK, manual checklist in `docs/webkitgtk-checklist.md`.
+- [ ] Optional per-user "Navidrome link" mode (deferred by decision on 2026-12-26).
 
 ---
 
@@ -1384,13 +1404,13 @@ services:
 - **Navidrome or library built into the Core?** Not decided: Navidrome is recommended for the MVP behind a `LibraryBackend` abstraction; Core-only alternative (built-in scan/tags/stream/transcoding) if a single service is the priority. Jellyfin is not needed.
 - **User management**: Core as identity provider + Navidrome service account (or no service account with Core-only). Request quota period and admin approval are admin settings since Phase 4. Still to define: password policy.
 - **Navidrome and auth**: if Navidrome is kept, the Core uses a service account; app users remain managed by the Core.
-- **Tauri**: Option B selected (embedded SPA, Bearer + keychain, CORS). The fine-grained offline strategy remains to be defined (what works offline, sync queue, expired session).
+- **Tauri**: Option B selected (embedded SPA, Bearer + keychain, CORS). Phase 5 strategy: cached `/api/config` + user profile let the embedded SPA boot offline; GET responses cached in IndexedDB per user; downloaded tracks stored as blobs and played via `blob:` URLs; favorites/ratings/scrobbles queued in IndexedDB and replayed when Core is reachable; logout/401 purges everything.
 - **2DIN theme**: implemented in Phase 3 (`features/theme/pioneer`: tokens, 15 tints, chrome faceplate, OEL canvas, `.lkd` decoder, 5 on-demand clips, IndexedDB/SW cache, `THIRD-PARTY-NOTICES.md`); references are `adainstarks/PioneerVFD` + `youxufkhan/carozerra` (MIT). Custom `.lkd` drag & drop import remains future work.
 - **Search3 or FTS5 from the start?** `search3` fallback in V1; FTS5 active in Phase 3 once indexed via admin (`search_items` + `search_fts`, filters + fuzzy fallback).
 - **Offline downloads**: personal library only; do not confuse with ripping third-party services.
 - **Key backup/rotation**: document the `APP_SECRET_KEY` rotation procedure.
 - **Per-user scrobbling**: V1 via the Navidrome service account; direct per-user Last.fm/ListenBrainz scrobbling to be studied in V3.
-- **"Navidrome link" mode**: future option if you want the app's favorites/playlists to show up in the Navidrome UI or use other Subsonic clients with the same accounts.
+- **"Navidrome link" mode**: deferred (Phase 5 decision, 2026-12-26); future option if you want the app's favorites/playlists to show up in the Navidrome UI or use other Subsonic clients with the same accounts.
 
 ---
 

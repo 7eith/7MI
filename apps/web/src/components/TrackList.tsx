@@ -9,6 +9,7 @@ import { cn, formatDuration } from '../lib/format';
 import { useI18n } from '../lib/i18n';
 import { usePlayer } from '../lib/player';
 import { AddToPlaylistButton } from './AddToPlaylistButton';
+import { DownloadButton } from './DownloadButton';
 import { FavoriteButton } from './FavoriteButton';
 import { RatingStars } from './RatingStars';
 
@@ -148,6 +149,7 @@ function StudioTrackList({
             ) : null}
 
             <span className="flex shrink-0 items-center gap-0.5">
+              <DownloadButton track={track} className="hidden sm:grid" />
               <FavoriteButton kind="track" id={track.id} />
               <span className="hidden sm:block">
                 <AddToPlaylistButton trackId={track.id} />

@@ -3,6 +3,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Disc3,
+  Download,
   Library,
   Mic2,
   Music2,
@@ -14,13 +15,15 @@ import { useState } from 'react';
 
 import { AlbumGrid } from '../components/AlbumCard';
 import { ArtistCard } from '../components/ArtistCard';
+import { DownloadsTab } from '../components/DownloadsTab';
 import { EmptyBlock, ErrorBlock, LoadingBlock, PageHeader } from '../components/Feedback';
 import { inputClass, selectClass } from '../components/Form';
 import { api } from '../lib/api';
 import { cn } from '../lib/format';
 import { useI18n } from '../lib/i18n';
+import { useRouter } from '../lib/router';
 
-type LibraryTab = 'albums' | 'artists' | 'genres';
+type LibraryTab = 'albums' | 'artists' | 'genres' | 'downloads';
 
 const ALBUM_TYPES = [
   { value: 'newest', labelKey: 'library.sort.newest' },
@@ -243,12 +246,21 @@ function GenresTab() {
 
 export function LibraryScreen() {
   const { t } = useI18n();
-  const [tab, setTab] = useState<LibraryTab>('albums');
+  const { search } = useRouter();
+  const requestedTab = new URLSearchParams(search).get('tab');
+  const initialTab: LibraryTab =
+    requestedTab === 'downloads' ||
+    requestedTab === 'artists' ||
+    requestedTab === 'genres'
+      ? requestedTab
+      : 'albums';
+  const [tab, setTab] = useState<LibraryTab>(initialTab);
 
   const tabs: Array<{ id: LibraryTab; label: string; icon: typeof Disc3 }> = [
     { id: 'albums', label: t('common.albums'), icon: Disc3 },
     { id: 'artists', label: t('common.artists'), icon: Mic2 },
     { id: 'genres', label: 'Genres', icon: Tags },
+    { id: 'downloads', label: t('downloads.tab'), icon: Download },
   ];
 
   return (
@@ -287,6 +299,7 @@ export function LibraryScreen() {
       {tab === 'albums' ? <AlbumsTab /> : null}
       {tab === 'artists' ? <ArtistsTab /> : null}
       {tab === 'genres' ? <GenresTab /> : null}
+      {tab === 'downloads' ? <DownloadsTab /> : null}
     </div>
   );
 }

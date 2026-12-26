@@ -3,6 +3,19 @@ import {
   loadSessionToken,
   saveSessionToken,
 } from './native';
+import {
+  cacheGet,
+  cacheSet,
+  clearCachedSession,
+  deleteOfflineMutation,
+  enqueueOfflineMutation,
+  listOfflineMutations,
+  loadCachedConfig,
+  loadCachedUser,
+  reportConnectivity,
+  saveCachedConfig,
+  saveCachedUser,
+} from './offline';
 
 export interface HealthChecks {
   database: string;
@@ -44,7 +57,62 @@ export interface PublicConfig {
     followed_artists?: boolean;
     pioneer_theme?: boolean;
     music_requests?: boolean;
+    notifications?: boolean;
+    offline_downloads?: boolean;
+    staging_import?: boolean;
+    navidrome_link?: boolean;
   };
+}
+
+export interface NotificationItem {
+  id: string;
+  kind: string;
+  title: string;
+  body: string | null;
+  link: string | null;
+  data: unknown;
+  read_at: number | null;
+  created_at: number;
+}
+
+export interface NotificationsResponse {
+  notifications: NotificationItem[];
+  unread_count: number;
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface ImportJob {
+  id: string;
+  user_id: string | null;
+  filename: string;
+  source_path: string;
+  kind: string;
+  size_bytes: number;
+  state: 'queued' | 'processing' | 'completed' | 'failed' | string;
+  error: string | null;
+  dest_path: string | null;
+  beets: boolean;
+  created_at: number;
+  started_at: number | null;
+  finished_at: number | null;
+  updated_at: number;
+}
+
+export interface ImportConfigInfo {
+  staging_dir: string;
+  inbox_dir: string;
+  music_dir: string | null;
+  beets_configured: boolean;
+  beets_config_configured: boolean;
+  import_max_file_mb: number;
+}
+
+export interface ImportsResponse {
+  jobs: ImportJob[];
+  summary: Record<string, number>;
+  config: ImportConfigInfo;
 }
 
 export interface User {
@@ -148,6 +216,8 @@ export interface HomeResponse {
   recently_added: Album[];
   frequent: Album[];
 }
+
+export type { DownloadedTrack } from './offline';
 
 export interface SearchItem {
   id: string;
@@ -445,9 +515,17 @@ export async function restoreBearerToken(): Promise<string | null> {
   return bearerToken;
 }
 
+let activeUserKey: string | null = null;
+
+export function setActiveApiUser(userId: string | null): void {
+  activeUserKey = userId;
+}
+
 export async function clearStoredSession(): Promise<void> {
   bearerToken = null;
+  activeUserKey = null;
   await clearSessionToken();
+  clearCachedSession();
 }
 
 /**
@@ -468,29 +546,71 @@ export function mediaUrl(url: string | null | undefined): string | undefined {
   return `${API_BASE}${url}`;
 }
 
+function authHeaders(extra?: Record<string, string>): Record<string, string> {
+  const headers: Record<string, string> = { ...extra };
+  if (bearerToken) headers.Authorization = `Bearer ${bearerToken}`;
+  return headers;
+}
+
+function isOfflineError(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    (error.status === 0 || (error.status >= 500 && error.code === 'http_error'))
+  );
+}
+
 interface RequestOptions {
   method?: string;
   body?: unknown;
+  queueable?: boolean;
+  queuedResponse?: unknown;
+  skipCache?: boolean;
 }
 
+/**
+ * Requête JSON avec mode hors ligne :
+ * - GET : met en cache par utilisateur et se rabat sur le cache si le Core est injoignable ;
+ * - mutations `queueable` : mises en file dans IndexedDB puis rejouées au retour du réseau.
+ */
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const method = options.method ?? 'GET';
-  const headers: Record<string, string> = { Accept: 'application/json' };
-  if (options.body !== undefined) {
-    headers['Content-Type'] = 'application/json';
-  }
-  if (bearerToken) {
-    headers.Authorization = `Bearer ${bearerToken}`;
-  }
+  const method = (options.method ?? 'GET').toUpperCase();
+  const isGet = method === 'GET';
+  const hasBody = options.body !== undefined;
+  const canCache =
+    isGet &&
+    !options.skipCache &&
+    activeUserKey !== null &&
+    !path.startsWith('/api/auth') &&
+    !path.startsWith('/api/health') &&
+    !path.startsWith('/api/config');
+  const shouldQueue = Boolean(options.queueable) && !isGet && activeUserKey !== null;
 
-  const response = await fetch(`${API_BASE}${path}`, {
-    method,
-    credentials: 'include',
-    headers,
-    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-  });
+  const headers = authHeaders(
+    hasBody ? { Accept: 'application/json', 'Content-Type': 'application/json' } : { Accept: 'application/json' },
+  );
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, {
+      method,
+      credentials: 'include',
+      headers,
+      body: hasBody ? JSON.stringify(options.body) : undefined,
+    });
+  } catch {
+    reportConnectivity(true);
+    if (canCache) {
+      const cached = await cacheGet(activeUserKey!, path);
+      if (cached !== null) return cached as T;
+    }
+    if (shouldQueue) {
+      await enqueueOfflineMutation(activeUserKey!, path, method, options.body);
+      return (options.queuedResponse ?? { ok: true }) as T;
+    }
+    throw new ApiError(0, 'network_error', 'The server is unreachable');
+  }
 
   if (response.status === 204) {
+    reportConnectivity(false);
     return undefined as T;
   }
 
@@ -500,15 +620,26 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   } catch {
     payload = null;
   }
+  const envelope = payload as ApiErrorEnvelope | null;
+  const hasEnvelope = Boolean(envelope?.error?.code);
+  const unreachable = response.status >= 500 && !hasEnvelope;
 
   if (!response.ok) {
-    const envelope = payload as ApiErrorEnvelope | null;
-    if (
-      response.status === 401 &&
-      path !== '/api/auth/login' &&
-      path !== '/api/auth/me'
-    ) {
+    if (response.status === 401 && path !== '/api/auth/login' && path !== '/api/auth/me') {
       window.dispatchEvent(new CustomEvent('7mi:unauthorized'));
+    }
+    if (unreachable) {
+      reportConnectivity(true);
+      if (canCache) {
+        const cached = await cacheGet(activeUserKey!, path);
+        if (cached !== null) return cached as T;
+      }
+      if (shouldQueue) {
+        await enqueueOfflineMutation(activeUserKey!, path, method, options.body);
+        return (options.queuedResponse ?? { ok: true }) as T;
+      }
+    } else {
+      reportConnectivity(false);
     }
     throw new ApiError(
       response.status,
@@ -517,6 +648,126 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     );
   }
 
+  reportConnectivity(false);
+  if (canCache) {
+    void cacheSet(activeUserKey!, path, payload);
+  }
+  return payload as T;
+}
+
+/** Rejoue les mutations favorites / notes / scrobbles mises en file hors ligne. */
+export async function flushQueuedMutations(): Promise<number> {
+  const userId = activeUserKey;
+  if (!userId || (typeof navigator !== 'undefined' && !navigator.onLine)) return 0;
+  const mutations = await listOfflineMutations(userId);
+  let flushed = 0;
+  for (const mutation of mutations) {
+    if (mutation.id === undefined) continue;
+    const hasBody = mutation.body !== undefined && mutation.body !== null;
+    let response: Response;
+    try {
+      response = await fetch(`${API_BASE}${mutation.path}`, {
+        method: mutation.method,
+        credentials: 'include',
+        headers: authHeaders(
+          hasBody
+            ? { Accept: 'application/json', 'Content-Type': 'application/json' }
+            : { Accept: 'application/json' },
+        ),
+        body: hasBody ? JSON.stringify(mutation.body) : undefined,
+      });
+    } catch {
+      reportConnectivity(true);
+      break;
+    }
+    if (response.status === 401) {
+      window.dispatchEvent(new CustomEvent('7mi:unauthorized'));
+      break;
+    }
+    if (response.ok || response.status === 204) {
+      await deleteOfflineMutation(mutation.id);
+      flushed += 1;
+      reportConnectivity(false);
+      continue;
+    }
+    if (
+      response.status >= 400 &&
+      response.status < 500 &&
+      response.status !== 408 &&
+      response.status !== 429
+    ) {
+      // Requête devenue invalide (session changée, ressource supprimée) : abandonnée.
+      await deleteOfflineMutation(mutation.id);
+      continue;
+    }
+    break;
+  }
+  if (flushed > 0) {
+    window.dispatchEvent(new CustomEvent('7mi:mutations-flushed', { detail: { count: flushed } }));
+  }
+  return flushed;
+}
+
+/** Télécharge le flux original d'une piste (utilisé pour le cache hors ligne). */
+export async function fetchTrackBlob(trackId: string): Promise<Blob> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}/api/stream/${encodeURIComponent(trackId)}`, {
+      credentials: 'include',
+      headers: authHeaders(),
+    });
+  } catch {
+    reportConnectivity(true);
+    throw new ApiError(0, 'network_error', 'The server is unreachable');
+  }
+  if (!response.ok) {
+    let envelope: ApiErrorEnvelope | null = null;
+    try {
+      envelope = (await response.json()) as ApiErrorEnvelope;
+    } catch {
+      envelope = null;
+    }
+    throw new ApiError(
+      response.status,
+      envelope?.error?.code ?? 'http_error',
+      envelope?.error?.message ?? `HTTP error ${response.status}`,
+    );
+  }
+  reportConnectivity(false);
+  return response.blob();
+}
+
+async function uploadFile<T>(path: string, file: File): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: authHeaders({
+        Accept: 'application/json',
+        'Content-Type': file.type || 'application/octet-stream',
+      }),
+      body: file,
+    });
+  } catch {
+    reportConnectivity(true);
+    throw new ApiError(0, 'network_error', 'The server is unreachable');
+  }
+  let payload: unknown = null;
+  try {
+    payload = await response.json();
+  } catch {
+    payload = null;
+  }
+  if (!response.ok) {
+    const envelope = payload as ApiErrorEnvelope | null;
+    throw new ApiError(
+      response.status,
+      envelope?.error?.code ?? 'http_error',
+      envelope?.error?.message ?? `HTTP error ${response.status}`,
+    );
+  }
+  reportConnectivity(false);
   return payload as T;
 }
 
@@ -570,8 +821,24 @@ export interface UpdateUserPayload {
 }
 
 export const api = {
-  health: () => request<HealthResponse>('/api/health'),
-  config: () => request<PublicConfig>('/api/config'),
+  health: () => request<HealthResponse>('/api/health', { skipCache: true }),
+
+  async config(): Promise<PublicConfig> {
+    try {
+      const config = await request<PublicConfig>('/api/config', { skipCache: true });
+      saveCachedConfig(config);
+      return config;
+    } catch (error) {
+      if (isOfflineError(error)) {
+        const cached = loadCachedConfig();
+        if (cached) {
+          reportConnectivity(true);
+          return cached;
+        }
+      }
+      throw error;
+    }
+  },
 
   async setup(payload: SetupPayload): Promise<User> {
     return request<User>('/api/setup', { method: 'POST', body: payload });
@@ -586,6 +853,8 @@ export const api = {
       setBearerToken(response.token);
       await saveSessionToken(response.token);
     }
+    setActiveApiUser(response.user.id);
+    saveCachedUser(response.user);
     return response;
   },
 
@@ -597,7 +866,24 @@ export const api = {
     }
   },
 
-  me: () => request<User>('/api/auth/me'),
+  async me(): Promise<User> {
+    try {
+      const user = await request<User>('/api/auth/me', { skipCache: true });
+      setActiveApiUser(user.id);
+      saveCachedUser(user);
+      return user;
+    } catch (error) {
+      if (isOfflineError(error)) {
+        const cached = loadCachedUser();
+        if (cached) {
+          setActiveApiUser(cached.id);
+          reportConnectivity(true);
+          return cached;
+        }
+      }
+      throw error;
+    }
+  },
   changePassword: (current_password: string, new_password: string) =>
     request<{ ok: boolean }>('/api/auth/password', {
       method: 'POST',
@@ -654,7 +940,13 @@ export const api = {
     position_seconds?: number;
     submission?: boolean;
     completed?: boolean;
-  }) => request<{ ok: boolean; play_id: number | null }>('/api/scrobble', { method: 'POST', body: payload }),
+  }) =>
+    request<{ ok: boolean; play_id: number | null }>('/api/scrobble', {
+      method: 'POST',
+      body: payload,
+      queueable: payload.submission !== false,
+      queuedResponse: { ok: true, play_id: null },
+    }),
   history: (limit = 30, offset = 0) =>
     request<{ history: HistoryEntry[]; limit: number; offset: number; total: number }>(
       `/api/history${qs({ limit, offset })}`,
@@ -690,6 +982,8 @@ export const api = {
     request<{ favorited: boolean; kind: string; id: string }>('/api/favorites', {
       method: 'POST',
       body: { kind, id, favorite },
+      queueable: favorite !== undefined,
+      queuedResponse: { favorited: favorite ?? false, kind, id },
     }),
 
   ratings: () => request<{ ratings: RatingEntry[] }>('/api/ratings'),
@@ -697,7 +991,32 @@ export const api = {
     request<{ kind: string; id: string; rating: number }>('/api/rating', {
       method: 'POST',
       body: { kind, id, rating },
+      queueable: true,
+      queuedResponse: { kind, id, rating },
     }),
+
+  notifications: (params: { limit?: number; offset?: number; unread?: boolean } = {}) =>
+    request<NotificationsResponse>(
+      `/api/notifications${qs({
+        limit: params.limit,
+        offset: params.offset,
+        unread: params.unread ? 'true' : undefined,
+      })}`,
+    ),
+  markNotificationRead: (id: string) =>
+    request<{ ok: boolean }>(`/api/notifications/${encodeURIComponent(id)}/read`, {
+      method: 'POST',
+    }),
+  markAllNotificationsRead: () =>
+    request<{ ok: boolean; updated: number }>('/api/notifications/read-all', {
+      method: 'POST',
+    }),
+  deleteNotification: (id: string) =>
+    request<{ ok: boolean }>(`/api/notifications/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+  clearNotifications: () =>
+    request<{ ok: boolean; deleted: number }>('/api/notifications', { method: 'DELETE' }),
 
   playlists: () => request<{ playlists: Playlist[] }>('/api/playlists'),
   playlist: (id: string) =>
@@ -768,5 +1087,22 @@ export const api = {
       request<{ entries: AuditEntry[]; limit: number; offset: number }>(
         `/api/admin/audit${qs({ limit, offset })}`,
       ),
+    imports: () => request<ImportsResponse>('/api/admin/imports'),
+    uploadImport: (file: File) =>
+      uploadFile<{ job: ImportJob }>(
+        `/api/admin/imports/upload?filename=${encodeURIComponent(file.name)}`,
+        file,
+      ),
+    scanImports: () =>
+      request<{ ok: boolean; queued: number }>('/api/admin/imports/scan', { method: 'POST' }),
+    retryImport: (id: string) =>
+      request<{ ok: boolean; job: ImportJob }>(
+        `/api/admin/imports/${encodeURIComponent(id)}/retry`,
+        { method: 'POST' },
+      ),
+    deleteImport: (id: string) =>
+      request<{ ok: boolean }>(`/api/admin/imports/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      }),
   },
 };

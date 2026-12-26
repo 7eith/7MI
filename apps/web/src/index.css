@@ -35,6 +35,10 @@
     height: 100%;
   }
 
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
   body {
     margin: 0;
     background: var(--color-bg);
@@ -42,6 +46,7 @@
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    overscroll-behavior-y: none;
   }
 
   ::selection {
@@ -50,8 +55,18 @@
   }
 
   button,
-  a {
+  a,
+  label,
+  summary {
     -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+
+  @media (pointer: coarse) {
+    button,
+    [role='button'] {
+      min-height: 2.25rem;
+    }
   }
 }
 
@@ -65,5 +80,13 @@
 
   .text-balance {
     text-wrap: balance;
+  }
+
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .pt-safe {
+    padding-top: env(safe-area-inset-top);
   }
 }

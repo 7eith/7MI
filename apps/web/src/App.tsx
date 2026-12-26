@@ -4,6 +4,7 @@ import { Suspense, lazy, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { ErrorBlock, LoadingBlock } from './components/Feedback';
+import { OfflineBanner } from './components/OfflineBanner';
 import { PlayerBar } from './components/PlayerBar';
 import { Sidebar } from './components/Sidebar';
 import { Topbar } from './components/Topbar';
@@ -14,6 +15,8 @@ import { AuthContext } from './lib/auth';
 import { clearUserCache } from './lib/cache';
 import { I18nProvider, useI18n } from './lib/i18n';
 import { PLAYER_CLEAR_EVENT } from './lib/logout';
+import { purgeOfflineStorage } from './lib/offline';
+import { OfflineProvider } from './lib/offline-context';
 import { PlayerProvider } from './lib/player';
 import { PreferencesProvider } from './lib/preferences';
 import { RouterProvider, useRouter } from './lib/router';
@@ -280,6 +283,7 @@ function MainShell() {
       ) : null}
 
       <div className="flex min-w-0 flex-1 flex-col">
+        <OfflineBanner />
         <Topbar onOpenNav={() => setNavOpen(true)} />
 
         <main className="min-h-0 flex-1 overflow-y-auto">
@@ -346,6 +350,7 @@ function SessionGate({ config }: { config: PublicConfig }) {
       clearUserCache(queryClient);
       window.dispatchEvent(new CustomEvent(PLAYER_CLEAR_EVENT));
       void clearStoredSession();
+      void purgeOfflineStorage();
       queryClient.setQueryData(['auth', 'me'], null);
     };
     window.addEventListener('7mi:unauthorized', onUnauthorized);
@@ -391,13 +396,15 @@ function SessionGate({ config }: { config: PublicConfig }) {
 
   return (
     <AuthContext.Provider value={user}>
-      <PreferencesProvider>
-        <ThemeProvider>
-          <PlayerProvider>
-            <ShellSwitch />
-          </PlayerProvider>
-        </ThemeProvider>
-      </PreferencesProvider>
+      <OfflineProvider>
+        <PreferencesProvider>
+          <ThemeProvider>
+            <PlayerProvider>
+              <ShellSwitch />
+            </PlayerProvider>
+          </ThemeProvider>
+        </PreferencesProvider>
+      </OfflineProvider>
     </AuthContext.Provider>
   );
 }
