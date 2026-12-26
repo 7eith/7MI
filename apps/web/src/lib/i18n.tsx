@@ -55,6 +55,15 @@ const messages = {
 
   // Application shell
   'app.loading': { en: 'Loading 7MI…', fr: 'Chargement de 7MI…' },
+  'app.startingCore': { en: 'Starting 7MI Core…', fr: 'Démarrage du Core 7MI…' },
+  'app.startingCoreHint': {
+    en: 'Waiting for the Core to finish loading. The first launch can take a few seconds while it compiles.',
+    fr: 'En attente de la fin du chargement du Core. Le premier lancement peut prendre quelques secondes le temps de la compilation.',
+  },
+  'app.startingCoreSlowHint': {
+    en: 'Still waiting for the Core. Make sure it is running (in dev: moon run core:dev) and check its logs.',
+    fr: 'Toujours en attente du Core. Vérifiez qu’il est démarré (en dev : moon run core:dev) et consultez ses logs.',
+  },
   'app.checkingSession': { en: 'Checking session…', fr: 'Vérification de la session…' },
   'app.coreUnreachable': { en: 'Unable to reach Core', fr: 'Connexion au Core impossible' },
   'app.coreUnreachableHint': {

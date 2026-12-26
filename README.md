@@ -106,7 +106,7 @@ Both tasks are `persistent`: moon starts them in parallel and stops them on `Ctr
 ### Desktop app (Tauri)
 
 ```bash
-pnpm desktop                 # Core + desktop: Tauri lance Vite via beforeDevCommand
+pnpm desktop                 # Core + desktop: loading screen while the Core starts
 # ou séparément :
 moon run core:dev            # terminal 1
 moon run desktop:dev         # terminal 2

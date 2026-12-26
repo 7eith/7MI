@@ -91,6 +91,48 @@ function Splash({ label }: { label?: string }) {
   );
 }
 
+const CONFIG_STARTUP_MAX_RETRIES = 60;
+
+function CoreStartingScreen() {
+  const { t } = useI18n();
+  const [slow, setSlow] = useState(false);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSlow(true), 8_000);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  return (
+    <div className="relative flex min-h-dvh items-center justify-center overflow-hidden bg-bg bg-grid px-4 text-text">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute size-72 rounded-full bg-accent/10 blur-3xl"
+      />
+      <div
+        role="status"
+        aria-live="polite"
+        className="relative flex w-full max-w-md flex-col items-center gap-5 rounded-3xl border border-border bg-surface/90 px-6 py-8 text-center shadow-2xl backdrop-blur"
+      >
+        <span className="grid size-16 place-items-center rounded-2xl border border-border-strong bg-surface-2 shadow-lg">
+          <span className="font-mono text-3xl font-bold text-accent">7</span>
+        </span>
+        <div className="flex items-center gap-2 text-base font-semibold tracking-tight">
+          <Loader2 className="size-5 animate-spin text-accent" />
+          {t('app.startingCore')}
+        </div>
+        <p className="max-w-sm text-sm leading-relaxed text-muted">
+          {t('app.startingCoreHint')}
+        </p>
+        {slow ? (
+          <p className="max-w-sm rounded-xl border border-border bg-surface-2 px-3.5 py-2.5 text-xs leading-relaxed text-faint">
+            {t('app.startingCoreSlowHint')}
+          </p>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 function FatalScreen({
   title,
   children,
@@ -366,11 +408,14 @@ function AppRoot() {
     queryKey: ['app', 'config'],
     queryFn: api.config,
     staleTime: 60_000,
-    retry: false,
+    // Le Core peut être en cours de compilation/démarrage : on réessaie
+    // automatiquement (≈ 2 min) en affichant un écran de chargement dédié.
+    retry: (failureCount) => failureCount < CONFIG_STARTUP_MAX_RETRIES,
+    retryDelay: (attemptIndex) => Math.min(400 * 2 ** Math.min(attemptIndex, 3), 2_000),
   });
 
   if (configQuery.isLoading) {
-    return <Splash />;
+    return configQuery.failureCount > 0 ? <CoreStartingScreen /> : <Splash />;
   }
 
   if (configQuery.isError || !configQuery.data) {

@@ -52,3 +52,8 @@ moon run core:dev     # terminal 1 — Core API
 moon run desktop:dev  # terminal 2 — Tauri + Vite (beforeDevCommand)
 # ou en une commande : pnpm desktop
 ```
+
+The SPA opens immediately and shows a loading screen while the Core is
+compiling/starting: `/api/config` is retried automatically until the Core
+answers, then the app switches to the login/home screen. If the Core is still
+unreachable after about two minutes a retry screen is shown.
